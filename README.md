@@ -33,7 +33,7 @@ The sample runs come from the real agent code with scripted planners (`tools/rec
 
 ```
 .venv\Scripts\python -m http.server 8765 --directory viewer
-node --test viewer/tests
+node --test "viewer/tests/*.test.mjs"
 ```
 
 ## Run it

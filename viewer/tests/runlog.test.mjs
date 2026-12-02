@@ -1,4 +1,4 @@
-// How we know the viewer reads runs correctly. Run: node --test viewer/tests
+// How we know the viewer reads runs correctly. Run: node --test "viewer/tests/*.test.mjs"
 //
 // The fold test is a cross-check: the expected states were computed by the
 // Python replay code (tools/record_samples.py), so the page and the Python
