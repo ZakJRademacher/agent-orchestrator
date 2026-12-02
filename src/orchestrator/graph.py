@@ -20,9 +20,19 @@ DEFAULT_MAX_ITERATIONS = 10
 
 
 def route_after_reflect(state: AgentState) -> Literal["act", "plan", "end"]:
-    """Decide where the agent goes after reflecting on the last step."""
-    # TODO(human)
-    raise NotImplementedError
+    """Decide where the agent goes after reflecting on the last step.
+
+    The iteration cap is checked first, so no verdict can keep a run going.
+    """
+    if state.get("iterations", 0) >= state.get("max_iterations", DEFAULT_MAX_ITERATIONS):
+        return "end"
+    if state["verdict"] == "done":
+        return "end"
+    if state["verdict"] == "replan":
+        return "plan"
+    if state["step_index"] < len(state["plan"]):
+        return "act"
+    return "plan"  # "continue", but the plan ran out before the goal was met
 
 
 def build_graph(planner: Planner, actor: Actor, reflector: Reflector):
