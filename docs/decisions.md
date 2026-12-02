@@ -32,3 +32,5 @@ One line each: the decision, and why.
 - **The page's state rebuilding is cross-checked against Python.** The recording script saves Python's folded states as a fixture and the JavaScript tests must match them, so the two can't quietly disagree (2026-12-02).
 - **Sample logs are scrubbed of machine paths, and the recorder refuses to write one that still has any.** Error messages and tracebacks contain local paths, and a public page must not show them (2026-12-02).
 - **Opened log files stay in the browser, and log text is only ever inserted as text, never as HTML.** A log can contain anything a tool returned (2026-12-02).
+- **The viewer decides how a run ended the way the graph's routers do.** Reflect's last verdict isn't enough: a refusal goes back to plan even after "done", and the default step limit applies when a log doesn't record one. A log that stops anywhere the graph would have carried on is shown as cut off (2026-12-02).
+- **The recorder scrubs decoded JSON, not raw text.** JSON writes non-ASCII characters as escapes, so a raw-text search would miss a home folder with an accented name (2026-12-02).

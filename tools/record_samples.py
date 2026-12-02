@@ -54,7 +54,7 @@ def planner_from(*plans):
     return plan
 
 
-def record(name, planner, decisions, workdir: Path, log: Path, goal: str):
+def record(name, planner, decisions, workdir: Path, log: Path, goal: str, expect_crash=False):
     (workdir / "todo.txt").write_text("ship the demo", encoding="utf-8")
     (workdir / "old.log").write_text("stale", encoding="utf-8")
     reg = workspace_tools(workdir)
@@ -73,7 +73,11 @@ def record(name, planner, decisions, workdir: Path, log: Path, goal: str):
             decision = {"call_id": request["call_id"], "by": "reviewer", **decisions.pop(0)}
             out = graph.invoke(Command(resume=decision), config)
     except Exception:
-        pass  # a crashing run is one of the samples; the log has its traceback
+        # A crash is one of the samples; the log has its traceback. Any other
+        # failure (a missing approval, a bug) stops recording instead of saving
+        # a cut-off run as if it were a sample.
+        if not expect_crash:
+            raise
 
 
 SCENARIOS = [
@@ -121,19 +125,34 @@ SCENARIOS = [
 ]
 
 
+def _scrub_value(value, places):
+    if isinstance(value, str):
+        for path, label in places:
+            # A path inside a repr() string has doubled backslashes once decoded.
+            for form in (path.replace("\\", "\\\\"), path, path.replace("\\", "/")):
+                value = value.replace(form, label)
+        return value
+    if isinstance(value, list):
+        return [_scrub_value(v, places) for v in value]
+    if isinstance(value, dict):
+        return {k: _scrub_value(v, places) for k, v in value.items()}
+    return value
+
+
 def scrub(text: str, workdir: Path) -> str:
-    """Swap machine paths for placeholders, longest first so nested paths go cleanly."""
-    places = {
+    """Swap machine paths for placeholders, longest first so nested paths go cleanly.
+
+    Works on decoded JSON, not raw text: json.dumps writes non-ASCII as \\uXXXX,
+    so a raw-text search would miss a path like C:\\Users\\Zoë.
+    """
+    places = sorted({
         str(workdir.resolve()): "<workspace>", str(workdir): "<workspace>",
         str(Path(sys.prefix)): "<venv>", str(Path(sys.base_prefix)): "<python>",
         str(ROOT): "<repo>", tempfile.gettempdir(): "<temp>",
-    }
-    for path, label in sorted(places.items(), key=lambda kv: -len(kv[0])):
-        # As written in JSON: a path inside a repr() string ends up with 4 backslashes.
-        for form in (path.replace("\\", "\\" * 4), path.replace("\\", "\\" * 2), path,
-                     path.replace("\\", "/")):
-            text = text.replace(form, label)
-    return text
+    }.items(), key=lambda kv: -len(kv[0]))
+    lines = [json.dumps(_scrub_value(json.loads(line), places), ensure_ascii=False)
+             for line in text.splitlines() if line.strip()]
+    return "\n".join(lines) + "\n"
 
 
 def main() -> int:
@@ -144,7 +163,8 @@ def main() -> int:
         workdir = Path(tempfile.mkdtemp())
         log = Path(tempfile.mkdtemp()) / "steps.jsonl"
         try:
-            record(s["name"], planner_from(*s["plans"]), s["decisions"], workdir, log, s["goal"])
+            record(s["name"], planner_from(*s["plans"]), s["decisions"], workdir, log, s["goal"],
+                   expect_crash=any(isinstance(p, Exception) for p in s["plans"]))
             text = scrub(log.read_text(encoding="utf-8"), workdir)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)

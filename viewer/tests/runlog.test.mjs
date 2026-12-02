@@ -86,3 +86,22 @@ test("outcome sums up how each run ended", () => {
   assert.equal(outcome(run("approved-delete").slice(0, 6)), "Waiting for approval");
   assert.equal(outcome([]), "No steps recorded");
 });
+
+// Minimal hand-written logs for cases the samples don't reach.
+const start = { run: "t", node: "plan", event: "ok", goal: "g", update: { plan: [], step_index: 0 } };
+const reflect = (update) => ({ run: "t", node: "reflect", event: "ok", update });
+
+test("outcome follows the graph's routing, not just the last verdict", () => {
+  // Cut off after reflecting on a refusal: the graph would re-plan next.
+  assert.equal(outcome(run("denied-delete").slice(0, 6)), "Log ends mid-run");
+  // No max_iterations in the log: the graph's default cap of 10 applies.
+  assert.equal(outcome([start, reflect({ verdict: "continue", iterations: 10 })]),
+    "Stopped at the step limit");
+  assert.equal(outcome([start, reflect({ verdict: "continue", iterations: 3 })]), "Log ends mid-run");
+});
+
+test("statesAfterEach seeds the start the way fold does", () => {
+  const crash = { run: "t", node: "plan", event: "error", goal: "g", max_iterations: null,
+    error: { type: "ValueError" } };
+  assert.deepEqual(statesAfterEach([crash]), [{ goal: "g" }]);
+});

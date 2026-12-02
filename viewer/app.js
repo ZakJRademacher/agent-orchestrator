@@ -262,16 +262,20 @@ function show(key, events, { step } = {}) {
   select(at < 0 ? 0 : at, { scroll: false });
 }
 
+let latestOpen = 0; // only the most recent pick may draw, however the fetches finish
+
 async function open(key, opts) {
   const meta = runs.get(key);
+  const ticket = ++latestOpen;
   try {
     if (!meta.events) {
       const response = await fetch(`runs/${meta.file}`);
       if (!response.ok) throw new Error(`couldn't load runs/${meta.file} (${response.status})`);
       meta.events = parseJsonl(await response.text());
     }
-    show(key, meta.events, opts);
+    if (ticket === latestOpen) show(key, meta.events, opts);
   } catch (err) {
+    if (ticket !== latestOpen) return;
     $("step-body").replaceChildren(el("p", { class: "notice" }, `This run couldn't be shown: ${err.message}.`));
   }
 }
@@ -280,6 +284,7 @@ async function open(key, opts) {
 
 async function loadSamples() {
   const response = await fetch("runs/index.json");
+  if (!response.ok) throw new Error(`runs/index.json returned ${response.status}`);
   const index = await response.json();
   const group = el("optgroup", { label: "Sample runs" });
   for (const s of index) {
@@ -320,13 +325,21 @@ function onKey(event) {
 }
 
 async function start() {
-  await loadSamples();
+  // Controls first, so opening your own log still works if the samples fail to load.
   $("run-select").addEventListener("change", (e) => open(e.target.value));
   $("file-input").addEventListener("change", (e) => e.target.files[0] && openFile(e.target.files[0]));
   $("prev").addEventListener("click", () => select(current.index - 1));
   $("next").addEventListener("click", () => select(current.index + 1));
   $("failure").addEventListener("click", () => select(firstFailure(current.events)));
   document.addEventListener("keydown", onKey);
+
+  try {
+    await loadSamples();
+  } catch (err) {
+    $("step-body").replaceChildren(el("p", { class: "notice" },
+      `The sample runs couldn't be loaded (${err.message}). You can still open a log file of your own.`));
+    return;
+  }
 
   const params = new URLSearchParams(location.hash.slice(1));
   const wanted = `sample:${params.get("run")}`;

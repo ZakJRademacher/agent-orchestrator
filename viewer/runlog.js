@@ -28,12 +28,18 @@ export function groupRuns(events) {
 
 // The state after each successful step, built the way the graph builds it:
 // `results` is appended to, every other key is replaced. Mirrors replay.fold().
-export function fold(events) {
+// The state a run starts from: the goal and step limit the first plan step logged.
+function startingState(events) {
   const start = events.find((e) => e.node === "plan" && "goal" in e) ?? {};
   const state = {};
   for (const key of ["goal", "max_iterations"]) {
     if (start[key] !== undefined && start[key] !== null) state[key] = start[key];
   }
+  return state;
+}
+
+export function fold(events) {
+  const state = startingState(events);
   const out = [];
   for (const e of events) {
     if (e.event !== "ok") continue;
@@ -49,8 +55,7 @@ export function fold(events) {
 // the state before them.
 export function statesAfterEach(events) {
   const committed = new Map(fold(events));
-  const start = events.find((e) => e.node === "plan" && "goal" in e);
-  let current = start ? { goal: start.goal, max_iterations: start.max_iterations } : {};
+  let current = startingState(events);
   return events.map((e) => (current = committed.get(e) ?? current));
 }
 
@@ -89,15 +94,25 @@ export function firstFailure(events) {
   );
 }
 
+// Matches DEFAULT_MAX_ITERATIONS in orchestrator/graph.py.
+export const DEFAULT_MAX_ITERATIONS = 10;
+
+// How the run ended, decided the way the graph's routers decide whether to stop.
+// A log that stops anywhere the graph would have carried on is a cut-off log.
 export function outcome(events) {
   if (!events.length) return "No steps recorded";
   const last = events.at(-1);
   if (last.event === "error") return `Crashed in ${last.node}: ${last.error.type}`;
   if (last.event === "paused") return "Waiting for approval";
   const state = statesAfterEach(events).at(-1);
-  if (state.stop_reason) return `Stopped: ${state.stop_reason}`;
-  if (state.verdict !== "done" && state.iterations >= state.max_iterations) {
-    return "Stopped at the step limit";
+  const atCap = (state.iterations ?? 0) >= (state.max_iterations ?? DEFAULT_MAX_ITERATIONS);
+  if (last.node === "plan" && state.stop_reason) return `Stopped: ${state.stop_reason}`;
+  if (last.node === "reflect") {
+    // A refusal always goes back to plan, even if reflect said done.
+    const refused = state.results?.at(-1)?.denied === true;
+    if (state.verdict === "done" && !refused) return "Finished: done";
   }
-  return `Finished: ${state.verdict}`;
+  // Both routers stop at the cap: after plan, and after reflect whatever it said.
+  if ((last.node === "plan" || last.node === "reflect") && atCap) return "Stopped at the step limit";
+  return "Log ends mid-run";
 }
