@@ -19,3 +19,7 @@ One line each: the decision, and why.
 - **Calls are checked before a human is asked.** Nobody should approve a call that would fail on its arguments anyway (2026-12-02).
 - **A denial always sends the agent back to plan.** Plain code enforces it, whatever reflect says, so "no" can't be argued around (2026-12-02).
 - **Empty plans and a spent iteration budget end the run before act.** The cap holds even when it is zero, and a planner with nothing to do stops cleanly with a reason (2026-12-02).
+- **Two records, two jobs: checkpoints hold committed state, the JSONL step log holds what happened.** LangGraph's checkpoint history already gives the state after each step, so the log adds only what checkpoints lack: timing, full tracebacks of crashes, and approval pauses (2026-12-02).
+- **Logging is a wrapper around each node, passed in with `wrap=`.** The nodes stay unaware of logging, and a crash is recorded and then re-raised, never swallowed (2026-12-02).
+- **Secrets are masked before a line is written.** Keys that look like passwords, tokens or API keys never reach the log file; replay masks calls the same way so they still match (2026-12-02).
+- **Replay serves recorded tool outputs, matched by call and occurrence.** You can change the planner or reflector and see what the agent would have done without any tool running twice; a call the recording never saw stops the replay instead of guessing (2026-12-02).
