@@ -1,7 +1,7 @@
 """The agent's state: everything the graph passes from one node to the next."""
 
 import operator
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 Verdict = Literal["continue", "replan", "done"]
 
@@ -15,6 +15,8 @@ class StepResult(TypedDict):
     step: ToolCall  # which plan step ran
     ok: bool        # did it succeed?
     output: str     # what it produced (or why it failed)
+    denied: NotRequired[bool]        # a human refused this call
+    approved_by: NotRequired[str]    # who approved a high-risk call
 
 
 class AgentState(TypedDict, total=False):
@@ -27,3 +29,4 @@ class AgentState(TypedDict, total=False):
     verdict: Verdict           # reflect's judgement after each step
     iterations: int            # how many steps have run in total
     max_iterations: int        # hard stop, whatever reflect says
+    stop_reason: str           # set when the run ends early (e.g. an empty plan)

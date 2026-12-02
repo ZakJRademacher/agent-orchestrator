@@ -13,3 +13,9 @@ One line each: the decision, and why.
 - **Each checkpoint is stored whole, not split into per-channel blobs.** Simpler to read and debug; the cost is duplicate storage per step, which is small for an agent's state (2026-12-02).
 - **The checkpointer is proven by a differential test against LangGraph's `InMemorySaver`.** Same graph, both savers, identical state and history required, so the reference implementation defines "correct" (2026-12-02).
 - **No expiry by default.** A run paused for a human approval has to stay resumable however long the human takes; `ttl_seconds` is there for deployments that want cleanup (2026-12-02).
+- **Approval pauses inside the act node with LangGraph's `interrupt()`.** The checkpointer already saved the state, so the process can exit while a human decides, and the run resumes from Redis by thread id. Nothing in act runs before the interrupt, because LangGraph re-runs the node from the top on resume (2026-12-02).
+- **A decision must name the exact call it approves (`call_id`: tool, arguments, attempt).** An approval for one action can't release a different one, and a stale approval can't release a retry (2026-12-02).
+- **A bad decision asks again instead of raising.** LangGraph keeps a resume value once given, so an exception would leave the run stuck on it; re-interrupting with the error keeps it fixable (2026-12-02).
+- **Calls are checked before a human is asked.** Nobody should approve a call that would fail on its arguments anyway (2026-12-02).
+- **A denial always sends the agent back to plan.** Plain code enforces it, whatever reflect says, so "no" can't be argued around (2026-12-02).
+- **Empty plans and a spent iteration budget end the run before act.** The cap holds even when it is zero, and a planner with nothing to do stops cleanly with a reason (2026-12-02).

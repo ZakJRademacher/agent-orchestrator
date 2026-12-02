@@ -98,8 +98,9 @@ def test_iteration_cap_stops_an_agent_that_never_finishes():
 
 # ---------- the router on its own --------------------------------------------
 
-def state(verdict, step_index=1, plan_len=3, iterations=1, max_iterations=10):
+def state(verdict, step_index=1, plan_len=3, iterations=1, max_iterations=10, denied=False):
     return {
+        "results": [{"step": c("s"), "ok": not denied, "output": "", "denied": denied}],
         "verdict": verdict,
         "plan": ["s"] * plan_len,
         "step_index": step_index,
@@ -117,6 +118,8 @@ def state(verdict, step_index=1, plan_len=3, iterations=1, max_iterations=10):
         (state("continue", step_index=3), "plan"),  # steps ran out, goal not met
         (state("continue", iterations=10), "end"),  # cap reached: stop
         (state("replan", iterations=10), "end"),    # cap beats a replan, too
+        (state("continue", denied=True), "plan"),   # a human said no: replan
+        (state("done", denied=True), "plan"),       # ...even if reflect is happy
     ],
 )
 def test_route_after_reflect(given, expected):
