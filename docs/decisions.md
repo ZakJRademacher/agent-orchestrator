@@ -1,0 +1,8 @@
+# Design decisions
+
+One line each: the decision, and why.
+
+- **LangGraph for the graph runner.** It is the common industry choice for stateful agent graphs, and its checkpointer and interrupt features line up with the Redis memory and approval steps planned later (2026-12-02).
+- **Nodes take their "brain" as a function (`planner`, `actor`, `reflector`).** The graph's wiring can be tested with fakes, without paying for or waiting on a model, and a real model is swapped in later without touching the graph (2026-12-02).
+- **Reflect gives a verdict; a separate router decides where to go.** The verdict is a judgement (may come from a model); the router is plain code that also enforces the iteration cap, so a model can never talk the agent into an endless loop (2026-12-02).
+- **`results` uses an append reducer (`operator.add`).** Nodes return only the new result and LangGraph appends it, so no node can accidentally overwrite the history (2026-12-02).
