@@ -17,7 +17,10 @@ class FakeMessages:
 
     def _next(self, kind, kwargs):
         self.requests.append((kind, kwargs))
-        return self.replies.pop(0)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):  # a timeout, or a reply the SDK couldn't parse
+            raise reply
+        return reply
 
     def create(self, **kwargs):
         return self._next("create", kwargs)

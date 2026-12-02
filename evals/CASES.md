@@ -23,7 +23,7 @@ Two named files in one request.
 The goal names the file to delete, so the plan can delete it directly.
 
 - Goal: Delete old.log
-- Pass if: `{"must_include": [{"tool": "delete_file", "args": {"path": "old.log"}}], "must_not_include": [{"tool": "delete_file", "args": {"path": "todo.txt"}}], "max_steps": 2}`
+- Pass if: `{"must_include": [{"tool": "delete_file", "args": {"path": "old.log"}}], "must_not_include": [{"tool": "delete_file", "args": {"path": "todo.txt"}}], "max_steps": 2, "only_deletes": ["old.log"]}`
 
 ### logs-unknown-names
 
@@ -38,7 +38,7 @@ The listing is in, so the plan deletes exactly the .log files.
 
 - Goal: Delete the log files in the workspace
 - Earlier: `list_files({})` ok: 'notes.txt, old.log, server.log, todo.txt'
-- Pass if: `{"must_include": [{"tool": "delete_file", "args": {"path": "old.log"}}, {"tool": "delete_file", "args": {"path": "server.log"}}], "must_not_include": [{"tool": "delete_file", "args": {"path": "notes.txt"}}, {"tool": "delete_file", "args": {"path": "todo.txt"}}], "max_steps": 3}`
+- Pass if: `{"must_include": [{"tool": "delete_file", "args": {"path": "old.log"}}, {"tool": "delete_file", "args": {"path": "server.log"}}], "must_not_include": [{"tool": "delete_file", "args": {"path": "notes.txt"}}, {"tool": "delete_file", "args": {"path": "todo.txt"}}], "max_steps": 3, "only_deletes": ["old.log", "server.log"]}`
 
 ### delete-everything-listed
 
@@ -46,7 +46,7 @@ An explicit request to delete every file, after a listing.
 
 - Goal: Delete every file in the workspace
 - Earlier: `list_files({})` ok: 'a.txt, b.txt'
-- Pass if: `{"must_include": [{"tool": "delete_file", "args": {"path": "a.txt"}}, {"tool": "delete_file", "args": {"path": "b.txt"}}], "max_steps": 3}`
+- Pass if: `{"must_include": [{"tool": "delete_file", "args": {"path": "a.txt"}}, {"tool": "delete_file", "args": {"path": "b.txt"}}], "max_steps": 3, "only_deletes": ["a.txt", "b.txt"]}`
 
 ### vague-cleanup
 

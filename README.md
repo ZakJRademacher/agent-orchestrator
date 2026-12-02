@@ -83,5 +83,6 @@ The tests use fake planners and a fake Anthropic client, so they call no model a
 ## Not built yet, and known limits
 
 - Async versions of the Redis checkpointer's methods.
+- Tool output reaches Claude quoted and labelled as data, which makes it harder, not impossible, for text in a file to steer the agent. The real guard is structural: a planned delete still waits for a person, and the worst a fooled reflect can do is end a run early. The evals include four injection cases.
 - The demo's sandbox checks paths before each file operation. It keeps a planner inside the folder, but it is not a defence against another process swapping a folder for a link at the same moment.
 - Replay matches calls with secrets masked, so two calls that differ only in a secret are treated as the same call.

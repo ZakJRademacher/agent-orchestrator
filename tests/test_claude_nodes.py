@@ -39,11 +39,15 @@ def test_a_reply_with_no_tool_calls_is_an_empty_plan(registry):
     assert claude_planner(client, registry)("read todo.txt", []) == []
 
 
-@pytest.mark.parametrize("stop", ["max_tokens", "refusal"])
-def test_a_cut_off_or_refused_reply_is_never_used_as_a_plan(registry, stop):
+@pytest.mark.parametrize("stop", ["max_tokens", "refusal", "model_context_window_exceeded", "pause_turn"])
+def test_a_reply_that_did_not_finish_is_never_used(registry, stop, monkeypatch):
     client = FakeClient().reply_tools(("delete_file", {"path": "a"}), stop_reason=stop)
     with pytest.raises(ModelStopped):
         claude_planner(client, registry)("x", [])
+    monkeypatch.setattr(claude_nodes, "describe_results", lambda results: "(results)")
+    client = FakeClient().reply_verdict("done", stop_reason=stop)
+    with pytest.raises(ModelStopped):
+        claude_reflector(client)({"goal": "g", "plan": [], "step_index": 0, "results": []})
 
 
 def test_planner_reports_every_response_for_cost_tracking(registry):

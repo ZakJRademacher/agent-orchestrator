@@ -40,3 +40,5 @@ One line each: the decision, and why.
 - **Evals are graded by code, not by another model.** Each case says exactly what passes, so grades never drift and a run only pays for the calls being tested (2026-12-02).
 - **The eval runner checks the worst case before every call.** A budget that is checked after spending can be passed by one expensive reply; checking a full-length reply first means it never is (2026-12-02).
 - **The demo keeps its step log outside the agent's folder.** A live Claude run listed the log folder among the files to tidy and wasn't sure it had finished; an agent should never see, or be able to delete, its own audit log (2026-12-02).
+- **Only a reply that finished normally becomes a plan or a verdict.** An allowlist of stop reasons (not a blocklist) means a stop reason added to the API later is refused by default (2026-12-02).
+- **The eval runner turns off SDK retries and counts any call that failed without a reply as the worst case.** A retried or timed-out request can still be billed while its usage is never seen; assuming the worst keeps the budget a real ceiling (2026-12-02).

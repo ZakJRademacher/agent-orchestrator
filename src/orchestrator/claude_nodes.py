@@ -93,9 +93,10 @@ def _call(call: ToolCall) -> str:
     return f"{call['tool']}({args})"
 
 
-def _check_stop(response: Any) -> None:
-    # A cut-off or refused reply can't be trusted as a plan or a verdict.
-    if response.stop_reason in ("max_tokens", "refusal"):
+def _check_stop(response: Any, finished: tuple[str, ...]) -> None:
+    # Only a reply that finished normally is used. Anything else (cut off at
+    # max_tokens or the context window, refused, paused) could be half a plan.
+    if response.stop_reason not in finished:
         raise ModelStopped(f"Claude stopped early: {response.stop_reason}")
 
 
@@ -126,7 +127,7 @@ def claude_planner(client: Any, registry: ToolRegistry, *, model: str = MODEL,
         )
         if on_response:
             on_response(response)
-        _check_stop(response)
+        _check_stop(response, ("end_turn", "tool_use"))
         return [{"tool": block.name, "args": dict(block.input)}
                 for block in response.content if block.type == "tool_use"]
 
@@ -145,7 +146,7 @@ def claude_reflector(client: Any, *, model: str = MODEL,
         )
         if on_response:
             on_response(response)
-        _check_stop(response)
+        _check_stop(response, ("end_turn",))
         return response.parsed_output.verdict
 
     return reflect

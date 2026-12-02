@@ -1,5 +1,7 @@
 """How we know the demo works end to end, and that its tools stay in their sandbox."""
 
+import pytest
+
 from orchestrator.demo import run, workspace_tools
 from orchestrator.registry import registry_actor
 
@@ -44,3 +46,14 @@ def test_the_step_log_is_kept_outside_the_workspace(tmp_path):
     run("y", workspace, out=lambda s: None, log_path=logs / "steps.jsonl")
     assert sorted(p.name for p in workspace.iterdir()) == ["todo.txt"]
     assert (logs / "steps.jsonl").exists()
+
+
+def test_a_step_log_inside_the_workspace_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="outside"):
+        run("y", tmp_path, out=lambda s: None, log_path=tmp_path / "logs" / "steps.jsonl")
+
+
+def test_a_custom_goal_needs_claude():
+    from orchestrator.demo import main
+    with pytest.raises(SystemExit):
+        main(["--goal", "delete everything"])

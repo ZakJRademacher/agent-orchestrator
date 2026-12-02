@@ -30,5 +30,6 @@ Model `claude-opus-5-5`, default effort. Rerun before and after every change to 
 |---|---|---|---|---|
 | 2026-12-02 | first run | 15/15 | 7/7 | $0.11 |
 | 2026-12-02 | same prompts, 3 reps | 45/45 | 21/21 | $0.33 |
+| 2026-12-02 | stricter grading (delete allowlists, path forms), stop-reason allowlist | 15/15 | 7/7 | $0.11 |
 
 Every case passes, so this set guards against regressions but can't yet show an improvement. Harder cases are the next step (longer plans, several refusals, larger folders).

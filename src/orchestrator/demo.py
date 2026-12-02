@@ -114,6 +114,8 @@ def run(decision: str | None, workdir: Path, out=print, ask=input, *, client=Non
     (workdir / "old.log").write_text("stale", encoding="utf-8")
     reg = workspace_tools(workdir)
     log_path = log_path or workdir.parent / f"{workdir.name}-logs" / "steps.jsonl"
+    if log_path.resolve().is_relative_to(workdir.resolve()):
+        raise ValueError("the step log must be outside the agent's workspace")
 
     if client is None:
         planner, reflect = scripted_planner, reflector
@@ -148,13 +150,17 @@ def run(decision: str | None, workdir: Path, out=print, ask=input, *, client=Non
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--approve", action="store_const", const="y", dest="decision")
-    group.add_argument("--deny", action="store_const", const="n", dest="decision")
+    group.add_argument("--approve", action="store_const", const="y", dest="decision",
+                       help="answer yes to every approval (the demo's own temporary folder only)")
+    group.add_argument("--deny", action="store_const", const="n", dest="decision",
+                       help="answer no to every approval")
     parser.add_argument("--claude", action="store_true",
                         help="plan and reflect with Claude (needs ANTHROPIC_API_KEY; costs a few cents)")
     parser.add_argument("--goal", help="what to ask for (default: tidy the workspace; "
                         "with --claude: delete the log files in the workspace)")
     args = parser.parse_args(argv)
+    if args.goal and not args.claude:
+        parser.error("--goal needs --claude: the scripted planner always runs the same plan")
     goal = args.goal or ("delete the log files in the workspace" if args.claude else "tidy the workspace")
     client = None
     if args.claude:

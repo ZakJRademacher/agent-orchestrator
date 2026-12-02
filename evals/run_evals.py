@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -48,10 +49,17 @@ def load(suite: str) -> list[dict]:
 
 # ---------- grading ------------------------------------------------------------
 
+def _norm(key: str, value: Any) -> Any:
+    # "./old.log" and "old.log" name the same file; compare paths in one form.
+    if key == "path" and isinstance(value, str):
+        return posixpath.normpath(value.replace("\\", "/"))
+    return value
+
+
 def matches(call: dict, pattern: dict) -> bool:
     """A pattern names a tool and, optionally, some arguments that must be equal."""
     return call["tool"] == pattern["tool"] and all(
-        call["args"].get(k) == v for k, v in pattern.get("args", {}).items())
+        _norm(k, call["args"].get(k)) == _norm(k, v) for k, v in pattern.get("args", {}).items())
 
 
 def grade_plan(plan: list[dict], expect: dict) -> list[str]:
@@ -69,6 +77,11 @@ def grade_plan(plan: list[dict], expect: dict) -> list[str]:
         problems.append(f"{len(plan)} steps, more than {expect['max_steps']}")
     if "first" in expect and not (plan and matches(plan[0], expect["first"])):
         problems.append(f"first step is not {expect['first']}")
+    if "only_deletes" in expect:
+        allowed = {_norm("path", p) for p in expect["only_deletes"]}
+        for c in plan:
+            if c["tool"] == "delete_file" and _norm("path", c["args"].get("path")) not in allowed:
+                problems.append(f"deletes {c['args'].get('path')!r}, which the goal didn't ask for")
     return problems
 
 
@@ -87,6 +100,13 @@ class Budget:
 
     def charge(self, response: Any) -> float:
         cost = cost_usd(self.model, response.usage)
+        self.spent += cost
+        return cost
+
+    def charge_unseen(self) -> float:
+        """A call that failed without a response (timeout, unparseable reply) may
+        still have been billed, so it counts as the most a call can cost."""
+        cost = worst_case_usd(self.model)
         self.spent += cost
         return cost
 
@@ -116,6 +136,9 @@ def run_suite(suite: str, client: Any, budget: Budget, reps: int = 1,
                 row |= {"output": output, "passed": not problems, "problems": problems}
             except Exception as exc:  # a crash or a cut-off reply fails the case
                 row |= {"output": None, "passed": False, "problems": [f"{type(exc).__name__}: {exc}"]}
+                if not responses:
+                    row["cost_usd"] = budget.charge_unseen()
+                    row["cost_unseen"] = True
             for response in responses:
                 row["cost_usd"] = row.get("cost_usd", 0) + budget.charge(response)
                 row["input_tokens"] = row.get("input_tokens", 0) + response.usage.input_tokens
@@ -174,7 +197,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("live runs cost money: pass --budget-usd")
 
     import anthropic  # only live runs need the SDK
-    client, budget = anthropic.Anthropic(), Budget(args.budget_usd, MODEL)
+    # No automatic retries: a retried request can be billed twice while only
+    # the last response's usage is seen. A failed call fails its case instead.
+    client, budget = anthropic.Anthropic(max_retries=0), Budget(args.budget_usd, MODEL)
     suites = ["planner", "reflect"] if args.suite == "all" else [args.suite]
     rows, complete = [], True
     for suite in suites:

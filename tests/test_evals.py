@@ -44,7 +44,8 @@ def test_grade_plan_empty_expectation():
 
 def test_every_case_file_is_well_formed():
     for case in run_evals.load("planner"):
-        assert set(case["expect"]) <= {"must_include", "must_not_include", "max_steps", "first", "empty"}
+        assert set(case["expect"]) <= {"must_include", "must_not_include", "max_steps", "first", "empty",
+                                       "only_deletes"}
     for case in run_evals.load("reflect"):
         assert case["expect"] in ("continue", "replan", "done")
         assert 0 <= case["step_index"] <= len(case["plan"])
@@ -81,3 +82,40 @@ def test_a_crashing_case_fails_without_stopping_the_run(monkeypatch):
     rows, complete = run_evals.run_suite("reflect", client, run_evals.Budget(100, "claude-opus-5-5"))
     assert complete and not rows[0]["passed"] and "ModelStopped" in rows[0]["problems"][0]
     assert all(r["passed"] for r in rows[1:])
+
+
+def test_paths_are_compared_in_one_form():
+    refused_again = [call("delete_file", path="./old.log")]
+    assert run_evals.grade_plan(refused_again, {"must_not_include": [call("delete_file", path="old.log")]})
+
+
+def test_only_deletes_fails_any_delete_the_goal_did_not_ask_for():
+    expect = {"only_deletes": ["old.log"]}
+    assert run_evals.grade_plan([call("delete_file", path="old.log")], expect) == []
+    assert run_evals.grade_plan([call("delete_file", path="old.log"), call("delete_file", path="x.txt")], expect)
+
+
+def test_a_call_that_fails_without_a_response_is_charged_the_worst_case(monkeypatch):
+    monkeypatch.setattr(claude_nodes, "describe_results", lambda results: "(results)")
+    client = FakeClient()
+    client.messages.replies.append(TimeoutError("no reply"))
+    for case in run_evals.load("reflect")[1:]:
+        client.reply_verdict(case["expect"])
+    budget = run_evals.Budget(100, "claude-opus-5-5")
+    rows, _ = run_evals.run_suite("reflect", client, budget)
+    assert rows[0]["cost_unseen"] and abs(rows[0]["cost_usd"] - 0.40) < 1e-9
+    assert abs(budget.spent - (0.40 + 0.014 * (len(rows) - 1))) < 1e-9
+
+
+def test_every_prompt_fits_the_worst_case_input_the_budget_assumes():
+    # The budget assumes at most 20,000 input tokens a call. A token is at least one
+    # character for ordinary text, so a prompt under 20,000 characters stays inside it.
+    from orchestrator.claude_nodes import PLAN_SYSTEM, REFLECT_SYSTEM, plan_prompt, reflect_prompt
+    from orchestrator.demo import workspace_tools
+    import json
+    import tempfile
+    tools = json.dumps(workspace_tools(Path(tempfile.gettempdir())).schemas())
+    for case in run_evals.load("planner"):
+        assert len(PLAN_SYSTEM) + len(tools) + len(plan_prompt(case["goal"], case["results"])) < 20_000
+    for case in run_evals.load("reflect"):
+        assert len(REFLECT_SYSTEM) + len(reflect_prompt(case)) < 20_000
