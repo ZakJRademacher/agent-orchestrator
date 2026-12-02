@@ -10,10 +10,10 @@ from typing import Callable, Literal
 
 from langgraph.graph import END, START, StateGraph
 
-from orchestrator.state import AgentState, StepResult, Verdict
+from orchestrator.state import AgentState, StepResult, ToolCall, Verdict
 
-Planner = Callable[[str, list[StepResult]], list[str]]  # (goal, results so far) -> steps
-Actor = Callable[[str], StepResult]                      # (one step) -> its result
+Planner = Callable[[str, list[StepResult]], list[ToolCall]]  # (goal, results so far) -> steps
+Actor = Callable[[ToolCall], StepResult]                      # (one step) -> its result
 Reflector = Callable[[AgentState], Verdict]              # (whole state) -> verdict
 
 DEFAULT_MAX_ITERATIONS = 10

@@ -6,3 +6,6 @@ One line each: the decision, and why.
 - **Nodes take their "brain" as a function (`planner`, `actor`, `reflector`).** The graph's wiring can be tested with fakes, without paying for or waiting on a model, and a real model is swapped in later without touching the graph (2026-12-02).
 - **Reflect gives a verdict; a separate router decides where to go.** The verdict is a judgement (may come from a model); the router is plain code that also enforces the iteration cap, so a model can never talk the agent into an endless loop (2026-12-02).
 - **`results` uses an append reducer (`operator.add`).** Nodes return only the new result and LangGraph appends it, so no node can accidentally overwrite the history (2026-12-02).
+- **Tool inputs are pydantic models that forbid unknown fields.** A model that misspells an argument gets a clear error naming the field, instead of the field being dropped and the tool running with a default (2026-12-02).
+- **The registry outputs Claude's tool format (`name`, `description`, `input_schema`).** One definition drives both validation and what the model is told, so the two can't drift apart (2026-12-02).
+- **A tool that crashes or gets bad input becomes a failed step, not an exception.** Failure is information for reflect to act on (replan), and one bad tool can't take down the run (2026-12-02).

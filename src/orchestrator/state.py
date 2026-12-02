@@ -6,15 +6,20 @@ from typing import Annotated, Literal, TypedDict
 Verdict = Literal["continue", "replan", "done"]
 
 
+class ToolCall(TypedDict):
+    tool: str      # a name in the tool registry
+    args: dict     # checked against that tool's input model before it runs
+
+
 class StepResult(TypedDict):
-    step: str      # which plan step ran
-    ok: bool       # did it succeed?
-    output: str    # what it produced (or why it failed)
+    step: ToolCall  # which plan step ran
+    ok: bool        # did it succeed?
+    output: str     # what it produced (or why it failed)
 
 
 class AgentState(TypedDict, total=False):
     goal: str                  # what the user asked for
-    plan: list[str]            # the current list of steps
+    plan: list[ToolCall]       # the current list of steps
     step_index: int            # the next step to run in `plan`
     # Annotated with operator.add: a node returns only its NEW results,
     # and LangGraph appends them to the list instead of replacing it.

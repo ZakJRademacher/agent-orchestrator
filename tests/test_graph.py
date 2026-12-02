@@ -10,6 +10,15 @@ from orchestrator.graph import build_graph, route_after_reflect
 
 # ---------- fakes -------------------------------------------------------------
 
+def c(name):
+    """A tool call with no arguments; the graph doesn't care what the tool is."""
+    return {"tool": name, "args": {}}
+
+
+def tools(results):
+    return [r["step"]["tool"] for r in results]
+
+
 def ok_actor(step):
     return {"step": step, "ok": True, "output": f"did {step}"}
 
@@ -34,7 +43,7 @@ def node_order(graph, start):
 # ---------- the graph's shape -------------------------------------------------
 
 def test_graph_has_plan_act_and_reflect_nodes():
-    graph = build_graph(lambda goal, results: ["a"], ok_actor, finished_when_plan_runs_out)
+    graph = build_graph(lambda goal, results: [c("a")], ok_actor, finished_when_plan_runs_out)
     assert {"plan", "act", "reflect"} <= set(graph.get_graph().nodes)
 
 
@@ -42,7 +51,7 @@ def test_graph_has_plan_act_and_reflect_nodes():
 
 def test_three_step_plan_runs_each_step_once_in_order():
     graph = build_graph(
-        lambda goal, results: ["a", "b", "c"], ok_actor, finished_when_plan_runs_out
+        lambda goal, results: [c("a"), c("b"), c("c")], ok_actor, finished_when_plan_runs_out
     )
     start = {"goal": "do three things", "max_iterations": 10}
 
@@ -50,12 +59,12 @@ def test_three_step_plan_runs_each_step_once_in_order():
         "plan", "act", "reflect", "act", "reflect", "act", "reflect",
     ]
     final = graph.invoke(start)
-    assert [r["step"] for r in final["results"]] == ["a", "b", "c"]
+    assert tools(final["results"]) == ["a", "b", "c"]
     assert final["verdict"] == "done"
 
 
 def test_failed_step_sends_agent_back_to_plan():
-    plans = iter([["risky way"], ["safe way"]])
+    plans = iter([[c("risky way")], [c("safe way")]])
     planner_saw = []
 
     def planner(goal, results):
@@ -63,7 +72,7 @@ def test_failed_step_sends_agent_back_to_plan():
         return next(plans)
 
     def actor(step):
-        return {"step": step, "ok": step == "safe way", "output": ""}
+        return {"step": step, "ok": step["tool"] == "safe way", "output": ""}
 
     final = build_graph(planner, actor, finished_when_plan_runs_out).invoke(
         {"goal": "get there", "max_iterations": 10}
@@ -71,7 +80,7 @@ def test_failed_step_sends_agent_back_to_plan():
 
     assert len(planner_saw) == 2
     assert planner_saw[1][0]["ok"] is False  # the replan could see what failed
-    assert [r["step"] for r in final["results"]] == ["risky way", "safe way"]
+    assert tools(final["results"]) == ["risky way", "safe way"]
     assert final["verdict"] == "done"
 
 
@@ -80,7 +89,7 @@ def test_iteration_cap_stops_an_agent_that_never_finishes():
         return {"step": step, "ok": False, "output": "nope"}
 
     final = build_graph(
-        lambda goal, results: ["try"], always_fails, finished_when_plan_runs_out
+        lambda goal, results: [c("try")], always_fails, finished_when_plan_runs_out
     ).invoke({"goal": "impossible", "max_iterations": 4})
 
     assert final["iterations"] == 4

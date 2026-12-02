@@ -5,6 +5,7 @@ description = "A plan-act-reflect agent graph with typed tools, Redis memory, hu
 requires-python = ">=3.12"
 dependencies = [
     "langgraph>=1.2,<2",
+    "pydantic>=2.7,<3",
 ]
 
 [project.optional-dependencies]
