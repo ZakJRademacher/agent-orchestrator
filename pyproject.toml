@@ -11,6 +11,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=9", "fakeredis>=2.20"]
+claude = ["anthropic>=2.16,<3"]
 
 [build-system]
 requires = ["setuptools>=69"]

@@ -20,6 +20,7 @@ START ─▶ plan ─▶ act ─▶ reflect ─┬─▶ act      (more steps to
 | Typed tools | [`registry.py`](src/orchestrator/registry.py) | Every tool declares a pydantic input model, a description and a risk level. Arguments are checked before the tool runs, and the schemas come out in Claude's tool format. |
 | Redis memory | [`redis_saver.py`](src/orchestrator/redis_saver.py) | A LangGraph checkpointer on plain Redis commands. State is saved after every step, so a run can stop and resume in another process. |
 | Human approval | [`approval.py`](src/orchestrator/approval.py) | High-risk calls pause the run. A decision must name the exact call it approves, an approved call runs at most once, and a denial always sends the agent back to plan. |
+| Claude planner and reflector | [`claude_nodes.py`](src/orchestrator/claude_nodes.py) | Claude (through the official `anthropic` SDK) plans by calling the registry's tools with strict schemas. The calls are collected as the plan, not run, so high-risk ones still wait for approval. Reflect returns a verdict as structured output. Scored by an [evals set](evals/README.md). |
 | Step log and replay | [`steplog.py`](src/orchestrator/steplog.py), [`replay.py`](src/orchestrator/replay.py) | One JSON line per node run (timing, crashes with tracebacks, approval pauses, secrets masked). Replay prints a timeline and the first failure, and re-runs with recorded tool outputs. |
 
 Why each part is built the way it is: [docs/decisions.md](docs/decisions.md).
@@ -62,6 +63,13 @@ Files left: old.log, todo.txt
 
 It uses an in-memory Redis stand-in ([fakeredis](https://github.com/cunla/fakeredis-py)) unless `REDIS_URL` points at a real server.
 
+To let Claude plan and reflect instead of the script (needs `ANTHROPIC_API_KEY`, costs a few cents):
+
+```
+.venv\Scripts\python -m pip install -e .[dev,claude]
+.venv\Scripts\python -m orchestrator.demo --claude --goal "delete the log files in the workspace"
+```
+
 To read a saved log: `python -m orchestrator.replay path\to\steps.jsonl --run <thread id>`.
 
 ## Tests
@@ -70,11 +78,10 @@ To read a saved log: `python -m orchestrator.replay path\to\steps.jsonl --run <t
 .venv\Scripts\python -m pytest
 ```
 
-The tests use fake planners and tools, so they call no model and need no server. The Redis checkpointer is tested against LangGraph's own `InMemorySaver`: same graph, both savers, and the state and history must match exactly. One test runs against a real Redis server when `REDIS_URL` is set.
+The tests use fake planners and a fake Anthropic client, so they call no model and need no server. The Redis checkpointer is tested against LangGraph's own `InMemorySaver`: same graph, both savers, and the state and history must match exactly. One test runs against a real Redis server when `REDIS_URL` is set.
 
 ## Not built yet, and known limits
 
-- A model-backed planner and reflector (Claude through the Anthropic SDK), with an evaluation set to measure them.
 - Async versions of the Redis checkpointer's methods.
 - The demo's sandbox checks paths before each file operation. It keeps a planner inside the folder, but it is not a defence against another process swapping a folder for a link at the same moment.
 - Replay matches calls with secrets masked, so two calls that differ only in a secret are treated as the same call.

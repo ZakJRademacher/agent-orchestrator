@@ -103,20 +103,28 @@ def redis_client():
     return fakeredis.FakeRedis()
 
 
-def run(decision: str | None, workdir: Path, out=print, ask=input) -> dict:
+def run(decision: str | None, workdir: Path, out=print, ask=input, *, client=None,
+        goal: str = "tidy the workspace") -> dict:
+    """Run the demo. With an anthropic client, Claude plans and reflects instead of the script."""
     (workdir / "todo.txt").write_text("ship the demo", encoding="utf-8")
     (workdir / "old.log").write_text("stale", encoding="utf-8")
     reg = workspace_tools(workdir)
     log_path = workdir / "logs" / "steps.jsonl"
 
+    if client is None:
+        planner, reflect = scripted_planner, reflector
+    else:
+        from .claude_nodes import claude_planner, claude_reflector
+        planner, reflect = claude_planner(client, reg), claude_reflector(client)
+
     graph = build_graph(
-        scripted_planner, registry_actor(reg), reflector,
+        planner, registry_actor(reg), reflect,
         checkpointer=RedisSaver(redis_client(), prefix="demo"),
         needs_approval=reg.is_high_risk, precheck=precheck_with(reg),
         wrap=StepLogger(log_path).wrap,
     )
     config = {"configurable": {"thread_id": f"demo-{uuid.uuid4().hex[:8]}"}}
-    result = graph.invoke({"goal": "tidy the workspace", "max_iterations": 8}, config)
+    result = graph.invoke({"goal": goal, "max_iterations": 8}, config)
 
     while "__interrupt__" in result:
         request = result["__interrupt__"][0].value
@@ -138,9 +146,18 @@ def main(argv: list[str] | None = None) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--approve", action="store_const", const="y", dest="decision")
     group.add_argument("--deny", action="store_const", const="n", dest="decision")
+    parser.add_argument("--claude", action="store_true",
+                        help="plan and reflect with Claude (needs ANTHROPIC_API_KEY; costs a few cents)")
+    parser.add_argument("--goal", help="what to ask for (default: tidy the workspace; "
+                        "with --claude: delete the log files in the workspace)")
     args = parser.parse_args(argv)
+    goal = args.goal or ("delete the log files in the workspace" if args.claude else "tidy the workspace")
+    client = None
+    if args.claude:
+        import anthropic
+        client = anthropic.Anthropic()
     with tempfile.TemporaryDirectory() as tmp:
-        run(args.decision, Path(tmp))
+        run(args.decision, Path(tmp), client=client, goal=goal)
     return 0
 
 

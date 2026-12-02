@@ -34,3 +34,8 @@ One line each: the decision, and why.
 - **Opened log files stay in the browser, and log text is only ever inserted as text, never as HTML.** A log can contain anything a tool returned (2026-12-02).
 - **The viewer decides how a run ended the way the graph's routers do.** Reflect's last verdict isn't enough: a refusal goes back to plan even after "done", and the default step limit applies when a log doesn't record one. A log that stops anywhere the graph would have carried on is shown as cut off (2026-12-02).
 - **The recorder scrubs decoded JSON, not raw text.** JSON writes non-ASCII characters as escapes, so a raw-text search would miss a home folder with an accented name (2026-12-02).
+- **Claude plans by calling tools, and the calls are collected, not run.** The registry already writes Claude's tool format, and strict schemas guarantee every argument is valid. Running nothing at plan time keeps the approval checkpoint in charge of every high-risk call (2026-12-02).
+- **A reply with no tool calls is an empty plan.** That is how the planner says "already done" or "these tools can't do it", and the graph already stops cleanly on an empty plan (2026-12-02).
+- **A cut-off or refused reply raises instead of becoming a plan.** Half a plan could skip the step that made the rest safe; the step log records the crash (2026-12-02).
+- **Evals are graded by code, not by another model.** Each case says exactly what passes, so grades never drift and a run only pays for the calls being tested (2026-12-02).
+- **The eval runner checks the worst case before every call.** A budget that is checked after spending can be passed by one expensive reply; checking a full-length reply first means it never is (2026-12-02).
