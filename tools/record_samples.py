@@ -1,0 +1,169 @@
+"""Record the sample runs the viewer shows, by running the real agent code.
+
+    .venv\\Scripts\\python tools\\record_samples.py
+
+Writes viewer/runs/<name>.jsonl, viewer/runs/index.json, and the fixture the
+viewer's tests use to check its JavaScript fold against Python's.
+Machine paths are replaced with placeholders, and the script refuses to
+write anything that still contains one.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import fakeredis
+from langgraph.types import Command
+
+from orchestrator.demo import precheck_with, workspace_tools
+from orchestrator.graph import build_graph
+from orchestrator.redis_saver import RedisSaver
+from orchestrator.registry import registry_actor
+from orchestrator.replay import fold, load_events
+from orchestrator.steplog import StepLogger
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNS = ROOT / "viewer" / "runs"
+FIXTURE = ROOT / "viewer" / "tests" / "fixtures" / "expected_fold.json"
+
+
+def call(tool, **args):
+    return {"tool": tool, "args": args}
+
+
+def reflector(state):
+    last = state["results"][-1]
+    if not last["ok"] and not last.get("denied"):
+        return "replan"
+    return "done" if state["step_index"] >= len(state["plan"]) else "continue"
+
+
+def planner_from(*plans):
+    queue = list(plans)
+
+    def plan(goal, results):
+        step = queue.pop(0) if queue else []
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    return plan
+
+
+def record(name, planner, decisions, workdir: Path, log: Path, goal: str):
+    (workdir / "todo.txt").write_text("ship the demo", encoding="utf-8")
+    (workdir / "old.log").write_text("stale", encoding="utf-8")
+    reg = workspace_tools(workdir)
+    graph = build_graph(
+        planner, registry_actor(reg), reflector,
+        checkpointer=RedisSaver(fakeredis.FakeRedis(), prefix="samples"),
+        needs_approval=reg.is_high_risk, precheck=precheck_with(reg),
+        wrap=StepLogger(log).wrap,
+    )
+    config = {"configurable": {"thread_id": name}}
+    decisions = list(decisions)
+    try:
+        out = graph.invoke({"goal": goal, "max_iterations": 8}, config)
+        while "__interrupt__" in out:
+            request = out["__interrupt__"][0].value
+            decision = {"call_id": request["call_id"], "by": "reviewer", **decisions.pop(0)}
+            out = graph.invoke(Command(resume=decision), config)
+    except Exception:
+        pass  # a crashing run is one of the samples; the log has its traceback
+
+
+SCENARIOS = [
+    {
+        "name": "approved-delete",
+        "title": "Delete approved",
+        "summary": "Lists and reads the workspace, pauses before deleting old.log, and a reviewer approves.",
+        "goal": "tidy the workspace",
+        "plans": [[call("list_files"), call("read_file", path="todo.txt"), call("delete_file", path="old.log")]],
+        "decisions": [{"approved": True}],
+    },
+    {
+        "name": "denied-delete",
+        "title": "Delete denied, agent re-plans",
+        "summary": "The reviewer says no to the delete. The router sends the agent back to plan, and it reports instead.",
+        "goal": "tidy the workspace",
+        "plans": [[call("list_files"), call("delete_file", path="old.log")], [call("list_files")]],
+        "decisions": [{"approved": False, "note": "keep logs until Friday"}],
+    },
+    {
+        "name": "bad-decision",
+        "title": "Malformed approval, asked again",
+        "summary": "The first answer approves a different call, so the agent asks again. The second answer is valid.",
+        "goal": "clear out old logs",
+        "plans": [[call("delete_file", path="old.log")]],
+        "decisions": [{"approved": True, "call_id": "0000000000000000"}, {"approved": True}],
+    },
+    {
+        "name": "missing-file",
+        "title": "Tool fails, agent recovers",
+        "summary": "Reading a file that doesn't exist fails. Reflect asks for a new plan, which looks first and then reads.",
+        "goal": "read my notes",
+        "plans": [[call("read_file", path="notes.txt")], [call("list_files"), call("read_file", path="todo.txt")]],
+        "decisions": [],
+    },
+    {
+        "name": "planner-crash",
+        "title": "Planner crashes",
+        "summary": "A step fails, and the planner then crashes while re-planning. The log keeps the full traceback.",
+        "goal": "summarise the workspace",
+        "plans": [[call("read_file", path="summary.md")],
+                  ValueError("planner returned text that is not a list of tool calls")],
+        "decisions": [],
+    },
+]
+
+
+def scrub(text: str, workdir: Path) -> str:
+    """Swap machine paths for placeholders, longest first so nested paths go cleanly."""
+    places = {
+        str(workdir.resolve()): "<workspace>", str(workdir): "<workspace>",
+        str(Path(sys.prefix)): "<venv>", str(Path(sys.base_prefix)): "<python>",
+        str(ROOT): "<repo>", tempfile.gettempdir(): "<temp>",
+    }
+    for path, label in sorted(places.items(), key=lambda kv: -len(kv[0])):
+        # As written in JSON: a path inside a repr() string ends up with 4 backslashes.
+        for form in (path.replace("\\", "\\" * 4), path.replace("\\", "\\" * 2), path,
+                     path.replace("\\", "/")):
+            text = text.replace(form, label)
+    return text
+
+
+def main() -> int:
+    RUNS.mkdir(parents=True, exist_ok=True)
+    FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+    index, expected = [], {}
+    for s in SCENARIOS:
+        workdir = Path(tempfile.mkdtemp())
+        log = Path(tempfile.mkdtemp()) / "steps.jsonl"
+        try:
+            record(s["name"], planner_from(*s["plans"]), s["decisions"], workdir, log, s["goal"])
+            text = scrub(log.read_text(encoding="utf-8"), workdir)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+            shutil.rmtree(log.parent, ignore_errors=True)
+        home = str(Path.home())
+        for leak in (home, home.replace("\\", "\\\\"), Path.home().name):
+            if leak in text:
+                at = text.index(leak)
+                raise SystemExit(f"refusing to write {s['name']}: machine path near "
+                                 f"{text[max(0, at - 60):at + 60]!r}")
+        out = RUNS / f"{s['name']}.jsonl"
+        out.write_text(text, encoding="utf-8")
+        index.append({k: s[k] for k in ("name", "title", "summary")} | {"file": out.name})
+        expected[s["name"]] = [state for _, state in fold(load_events(out))]
+    (RUNS / "index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+    FIXTURE.write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
+    print(f"recorded {len(index)} runs into {RUNS.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

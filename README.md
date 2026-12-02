@@ -20,6 +20,17 @@ START ─▶ plan ─▶ act ─▶ reflect ─┬─▶ act      (more steps to
 
 Why each part is built the way it is: [docs/decisions.md](docs/decisions.md).
 
+## Run viewer
+
+[`viewer/`](viewer) is a static page for stepping through recorded runs, like a debugger. A track map shows the run moving between the plan, act and reflect lines, with markers for failed tools, approval pauses, refusals and crashes. Under it are what happened at the selected step and the state after it, with changed keys marked. Use the arrow keys to step, or jump to the first failure. You can also open your own `steps.jsonl`; it is read in the browser and never uploaded.
+
+The sample runs come from the real agent code with scripted planners (`tools/record_samples.py`), with machine paths replaced by placeholders. The page's state rebuilding is tested against the Python replay code on every sample.
+
+```
+.venv\Scripts\python -m http.server 8765 --directory viewer
+node --test viewer/tests
+```
+
 ## Run it
 
 Needs Python 3.12+.

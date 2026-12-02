@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent run viewer</title>
+  <meta name="description" content="Step through recorded runs of a plan, act and reflect agent: tool calls, approvals, failures and re-plans.">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="intro">
+    <h1>Agent run viewer</h1>
+    <p>Recorded runs of a plan, act and reflect agent. Step through a run to see what it planned, what each tool returned, where a person approved or refused an action, and what the agent did next.</p>
+  </header>
+
+  <main>
+    <section class="run" aria-labelledby="run-title">
+      <div class="run-pick">
+        <label for="run-select">Run</label>
+        <select id="run-select"></select>
+        <label class="file-button">
+          <input type="file" id="file-input" accept=".jsonl,.json,.txt">
+          Open a log file
+        </label>
+      </div>
+      <div class="run-about">
+        <h2 id="run-title"></h2>
+        <p id="run-summary"></p>
+        <p id="run-goal" class="goal"></p>
+      </div>
+      <p id="run-outcome" class="outcome" role="status"></p>
+    </section>
+
+    <section class="track-section" aria-label="Timeline">
+      <div class="track-scroll" id="track-scroll" tabindex="0"
+           aria-label="Run timeline. Use the left and right arrow keys to move between steps.">
+        <svg id="track" role="group" aria-label="Steps of the run"></svg>
+      </div>
+      <div class="track-controls">
+        <button type="button" id="prev">Previous step</button>
+        <button type="button" id="next">Next step</button>
+        <button type="button" id="failure">Go to first failure</button>
+        <ul class="legend" aria-label="Key">
+          <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><circle r="5" class="m-ok"/></svg>Tool worked</li>
+          <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><circle r="5" class="m-failed"/></svg>Tool failed</li>
+          <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><g class="m-paused"><circle r="6.5"/><rect x="-3" y="-3.5" width="2" height="7"/><rect x="1" y="-3.5" width="2" height="7"/></g></svg>Waiting for approval</li>
+          <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><rect x="-5.5" y="-5.5" width="11" height="11" class="m-denied"/></svg>Refused by a person</li>
+          <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><rect x="-4.5" y="-4.5" width="9" height="9" transform="rotate(45)" class="m-error"/></svg>Crashed</li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="inspect">
+      <section class="step" aria-labelledby="step-title" aria-live="polite">
+        <h2 id="step-title"></h2>
+        <div id="step-body"></div>
+      </section>
+      <section class="state" aria-labelledby="state-title">
+        <h2 id="state-title">State after this step</h2>
+        <dl id="state-body"></dl>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <p>The sample runs were recorded by running the agent's real code with scripted planners (<code>tools/record_samples.py</code>). A log file you open is read in your browser and never uploaded.</p>
+  </footer>
+</body>
+</html>

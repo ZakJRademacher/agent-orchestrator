@@ -1,0 +1,88 @@
+// How we know the viewer reads runs correctly. Run: node --test viewer/tests
+//
+// The fold test is a cross-check: the expected states were computed by the
+// Python replay code (tools/record_samples.py), so the page and the Python
+// tools must agree on what the state was after every step.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import {
+  changedKeys, describeCall, firstFailure, fold, groupRuns, outcome, parseJsonl,
+  statesAfterEach, stepStatus,
+} from "../runlog.js";
+
+const here = new URL(".", import.meta.url);
+const read = (path) => readFileSync(new URL(path, here), "utf8");
+const run = (name) => parseJsonl(read(`../runs/${name}.jsonl`));
+const expected = JSON.parse(read("fixtures/expected_fold.json"));
+const index = JSON.parse(read("../runs/index.json"));
+
+// ---------- reading a log -------------------------------------------------------
+
+test("parseJsonl skips blank lines and names the bad line", () => {
+  assert.deepEqual(parseJsonl('{"a":1}\n\n{"a":2}\n'), [{ a: 1 }, { a: 2 }]);
+  assert.throws(() => parseJsonl('{"a":1}\nnot json\n'), /line 2/);
+});
+
+test("groupRuns splits a log holding several runs, keeping their order", () => {
+  const events = [{ run: "b", seq: 1 }, { run: "a", seq: 2 }, { run: "b", seq: 3 }];
+  assert.deepEqual(groupRuns(events), [
+    { run: "b", events: [{ run: "b", seq: 1 }, { run: "b", seq: 3 }] },
+    { run: "a", events: [{ run: "a", seq: 2 }] },
+  ]);
+});
+
+// ---------- the same state as Python --------------------------------------------
+
+for (const { name } of index) {
+  test(`fold matches the Python replay for ${name}`, () => {
+    assert.deepEqual(fold(run(name)).map(([, state]) => state), expected[name]);
+  });
+}
+
+test("statesAfterEach gives every event a state, unchanged by pauses and crashes", () => {
+  const events = run("bad-decision");
+  const states = statesAfterEach(events);
+  assert.equal(states.length, events.length);
+  assert.deepEqual(states[1], states[0]); // paused: nothing committed
+  assert.equal(states[3].results.length, 1); // the approved delete
+});
+
+test("changedKeys lists what a step changed", () => {
+  assert.deepEqual(changedKeys({ a: 1, b: [1] }, { a: 1, b: [1, 2], c: 3 }), ["b", "c"]);
+  assert.deepEqual(changedKeys({}, {}), []);
+});
+
+// ---------- what the timeline shows ---------------------------------------------
+
+test("describeCall writes a call the way the Python timeline does", () => {
+  assert.equal(describeCall({ tool: "read_file", args: { path: "todo.txt" } }), "read_file(path='todo.txt')");
+  assert.equal(describeCall({ tool: "list_files", args: {} }), "list_files()");
+});
+
+test("stepStatus labels every kind of step", () => {
+  const act = (result) => ({ node: "act", event: "ok", update: { results: [result] } });
+  assert.equal(stepStatus(act({ ok: true })), "ok");
+  assert.equal(stepStatus(act({ ok: false })), "failed");
+  assert.equal(stepStatus(act({ ok: false, denied: true })), "denied");
+  assert.equal(stepStatus({ node: "act", event: "paused" }), "paused");
+  assert.equal(stepStatus({ node: "plan", event: "error" }), "error");
+  assert.equal(stepStatus({ node: "plan", event: "ok", update: { plan: [] } }), "info");
+  assert.equal(stepStatus({ node: "reflect", event: "ok", update: { verdict: "done" } }), "info");
+});
+
+test("firstFailure finds the failed tool step or the crash", () => {
+  assert.equal(firstFailure(run("approved-delete")), -1);
+  assert.equal(firstFailure(run("missing-file")), 1);
+  assert.equal(firstFailure(run("denied-delete")), 4); // a denial counts, as in Python
+  assert.equal(firstFailure([{ node: "plan", event: "error" }]), 0);
+});
+
+test("outcome sums up how each run ended", () => {
+  assert.equal(outcome(run("approved-delete")), "Finished: done");
+  assert.equal(outcome(run("planner-crash")), "Crashed in plan: ValueError");
+  assert.equal(outcome(run("approved-delete").slice(0, 6)), "Waiting for approval");
+  assert.equal(outcome([]), "No steps recorded");
+});

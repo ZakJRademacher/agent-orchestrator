@@ -27,3 +27,8 @@ One line each: the decision, and why.
 - **A call id also includes the thread id.** Two runs making the same call at the same point get different ids, so one run's approval can't release the other's call (2026-12-02).
 - **Redis key parts are percent-encoded.** Thread ids are user-chosen; without encoding, thread `a:b` and thread `a` with namespace `b` would share keys (2026-12-02).
 - **Known limits, accepted:** the demo's folder sandbox checks paths, so it can't stop a local attacker swapping a folder for a link mid-call; and replay matches masked arguments, so two calls that differ only in a secret look the same (the price of never logging secrets) (2026-12-02).
+- **The run viewer is a static page that reads recorded logs.** It costs nothing to host, can't break while nobody is watching, and shows the parts that are invisible in a terminal: pauses, refusals and re-plans (2026-12-02).
+- **A transit-map track, one line per node.** A plan, act and reflect loop is a route that changes lines, so a re-plan shows as a visible jump back to the plan line (2026-12-02).
+- **The page's state rebuilding is cross-checked against Python.** The recording script saves Python's folded states as a fixture and the JavaScript tests must match them, so the two can't quietly disagree (2026-12-02).
+- **Sample logs are scrubbed of machine paths, and the recorder refuses to write one that still has any.** Error messages and tracebacks contain local paths, and a public page must not show them (2026-12-02).
+- **Opened log files stay in the browser, and log text is only ever inserted as text, never as HTML.** A log can contain anything a tool returned (2026-12-02).

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "approved-delete",
+    "title": "Delete approved",
+    "summary": "Lists and reads the workspace, pauses before deleting old.log, and a reviewer approves.",
+    "file": "approved-delete.jsonl"
+  },
+  {
+    "name": "denied-delete",
+    "title": "Delete denied, agent re-plans",
+    "summary": "The reviewer says no to the delete. The router sends the agent back to plan, and it reports instead.",
+    "file": "denied-delete.jsonl"
+  },
+  {
+    "name": "bad-decision",
+    "title": "Malformed approval, asked again",
+    "summary": "The first answer approves a different call, so the agent asks again. The second answer is valid.",
+    "file": "bad-decision.jsonl"
+  },
+  {
+    "name": "missing-file",
+    "title": "Tool fails, agent recovers",
+    "summary": "Reading a file that doesn't exist fails. Reflect asks for a new plan, which looks first and then reads.",
+    "file": "missing-file.jsonl"
+  },
+  {
+    "name": "planner-crash",
+    "title": "Planner crashes",
+    "summary": "A step fails, and the planner then crashes while re-planning. The log keeps the full traceback.",
+    "file": "planner-crash.jsonl"
+  }
+]
