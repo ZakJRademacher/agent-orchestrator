@@ -202,3 +202,38 @@ def test_after_a_refused_decision_the_run_can_still_be_approved():
                                          "by": "zak"}), CFG)
     assert log == [("delete", "old.txt")]
     assert final["verdict"] == "done"
+
+
+def test_resuming_the_same_pause_twice_runs_the_tool_once():
+    """Two resumes of one paused checkpoint (a race, or re-running from history)."""
+    server = fakeredis.FakeServer()
+    saver = RedisSaver(fakeredis.FakeRedis(server=server))
+    log = []
+    graph, _ = agent([[DELETE]], log, saver)
+    request = pending_request(graph.invoke({"goal": "tidy"}, CFG))
+    paused = graph.get_state(CFG).config  # pinned to the paused checkpoint
+    ok = {"call_id": request["call_id"], "approved": True, "by": "zak"}
+
+    graph.invoke(Command(resume=ok), paused)
+    # A second process, sharing only Redis, resumes the same pause.
+    other, _ = agent([], log, RedisSaver(fakeredis.FakeRedis(server=server)))
+    second = other.invoke(Command(resume=ok), paused)
+    assert log == [("delete", "old.txt")]
+    assert "already" in second["results"][-1]["output"]
+
+
+def test_an_approval_from_another_thread_is_not_accepted():
+    log = []
+    saver = InMemorySaver()
+    graph, _ = agent([[DELETE], [DELETE]], log, saver)
+    other = {"configurable": {"thread_id": "run-2"}}
+    req_1 = pending_request(graph.invoke({"goal": "tidy"}, CFG))
+    req_2 = pending_request(graph.invoke({"goal": "tidy"}, other))
+    assert req_1["call_id"] != req_2["call_id"]
+
+
+def test_an_unknown_tool_fails_the_step_instead_of_crashing():
+    log = []
+    graph, _ = agent([[{"tool": "launch", "args": {}}]], log)
+    out = graph.invoke({"goal": "x", "max_iterations": 2}, CFG)
+    assert "unknown tool" in out["results"][0]["output"]

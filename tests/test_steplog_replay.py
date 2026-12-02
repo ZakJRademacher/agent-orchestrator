@@ -179,3 +179,30 @@ def test_rerun_matches_calls_whose_secrets_were_redacted(log_path):
     logged_run(log_path, scripted_planner(plan), CountingActor())
     again = rerun(load_events(log_path), scripted_planner(plan), reflector)
     assert again["verdict"] == "done"
+
+
+@pytest.mark.parametrize("text", [
+    "401 for key sk-live-abcdef123456",
+    "sent Authorization: Bearer eyJhbGciOi.payload.sig",
+    "login failed: password=hunter2 for user zak",
+    'config {"api_key": "abc123xyz"}',
+])
+def test_secrets_inside_free_text_are_masked(text):
+    masked = redact({"output": text})["output"]
+    for secret in ("sk-live-abcdef123456", "eyJhbGciOi", "hunter2", "abc123xyz"):
+        assert secret not in masked
+
+
+def test_a_crash_message_with_a_secret_is_masked_in_the_log(log_path):
+    def leaky_actor(call):
+        raise RuntimeError("upstream rejected token=tok_9f8e7d6c5b")
+
+    with pytest.raises(RuntimeError):
+        logged_run(log_path, scripted_planner([c("a")]), leaky_actor)
+    assert "tok_9f8e7d6c5b" not in log_path.read_text()
+
+
+def test_folded_states_start_from_the_recorded_goal(log_path):
+    logged_run(log_path, scripted_planner([c("a")]), CountingActor())
+    first_state = fold(load_events(log_path))[0][1]
+    assert first_state["goal"] == "ship it" and first_state["max_iterations"] == 10

@@ -30,12 +30,25 @@ from langgraph.errors import GraphInterrupt
 SECRET_KEYS = re.compile(r"pass(word)?|secret|token|api[_-]?key|authorization", re.I)
 
 
+# Secrets that turn up inside free text, e.g. an error message echoing a request.
+SECRET_TEXT = [
+    (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), "sk-***"),
+    (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/\-]+=*"), "Bearer ***"),
+    (re.compile(r"""(?i)\b(pass(?:word)?|passwd|secret|token|api[_-]?key)(\W{0,3}[=:]\s*['"]?)[^\s'",;&]+"""),
+     r"\1\2***"),
+]
+
+
 def redact(value: Any) -> Any:
-    """Mask values whose key looks secret, anywhere in nested dicts and lists."""
+    """Mask secrets: values under secret-looking keys, and secret-looking text,
+    anywhere in nested dicts and lists."""
     if isinstance(value, dict):
         return {k: "***" if SECRET_KEYS.search(str(k)) else redact(v) for k, v in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [redact(v) for v in value]
+    if isinstance(value, str):
+        for pattern, mask in SECRET_TEXT:
+            value = pattern.sub(mask, value)
     return value
 
 
@@ -67,7 +80,7 @@ class StepLogger:
                 return round((time.perf_counter() - start) * 1000, 3)
 
             try:
-                update = fn(state)
+                update = fn(state, config)
             except GraphInterrupt as e:
                 waiting = [getattr(i, "value", i) for i in (e.args[0] if e.args else [])]
                 self._write({**base, "event": "paused", "ms": ms(), "interrupt": waiting})

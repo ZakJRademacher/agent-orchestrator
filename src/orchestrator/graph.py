@@ -9,6 +9,7 @@ a real model can be plugged in later without changing the wiring.
 
 from typing import Callable, Literal
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
@@ -21,6 +22,18 @@ Actor = Callable[[ToolCall], StepResult]                      # (one step) -> it
 Reflector = Callable[[AgentState], Verdict]              # (whole state) -> verdict
 
 DEFAULT_MAX_ITERATIONS = 10
+
+
+def _local_claims() -> Callable[[str, str], bool]:
+    seen: set[tuple[str, str]] = set()
+
+    def claim(thread_id: str, call_id: str) -> bool:
+        if (thread_id, call_id) in seen:
+            return False
+        seen.add((thread_id, call_id))
+        return True
+
+    return claim
 
 
 def route_after_reflect(state: AgentState) -> Literal["act", "plan", "end"]:
@@ -53,7 +66,8 @@ def route_after_plan(state: AgentState) -> Literal["act", "end"]:
 def build_graph(planner: Planner, actor: Actor, reflector: Reflector, *, checkpointer=None,
                 needs_approval: Callable[[ToolCall], bool] | None = None,
                 precheck: Callable[[ToolCall], str | None] | None = None,
-                wrap: Callable[[str, Callable], Callable] | None = None):
+                wrap: Callable[[str, Callable], Callable] | None = None,
+                claim: Callable[[str, str], bool] | None = None):
     """Wire the three nodes together and return a compiled, runnable graph.
 
     checkpointer    saves state after every step (e.g. RedisSaver); required
@@ -62,28 +76,34 @@ def build_graph(planner: Planner, actor: Actor, reflector: Reflector, *, checkpo
     precheck        returns a problem (str) for a call that can't run, so a
                     human is never asked to approve a call that would fail.
     wrap            wraps each node, e.g. with the step logger.
+    claim           claim(thread_id, call_id) -> True only the first time; an
+                    approved call runs only if its claim succeeds. Defaults to
+                    the checkpointer's claim() (RedisSaver has one, shared by
+                    every process), else a claim kept in this process.
     """
     if needs_approval and checkpointer is None:
         raise ValueError("approvals need a checkpointer to pause and resume the run")
+    claim = claim or getattr(checkpointer, "claim", None) or _local_claims()
 
-    def plan(state: AgentState) -> dict:
+    def plan(state: AgentState, config: RunnableConfig | None = None) -> dict:
         steps = planner(state["goal"], state.get("results", []))
         update: dict = {"plan": steps, "step_index": 0}
         if not steps:
             update["stop_reason"] = "planner returned no steps"
         return update
 
-    def act(state: AgentState) -> dict:
+    def act(state: AgentState, config: RunnableConfig | None = None) -> dict:
         # On resume after an approval, LangGraph runs this node again from the
         # top, so nothing before interrupt() may have side effects.
         step = state["plan"][state["step_index"]]
         attempt = state.get("iterations", 0)
+        thread_id = (config or {}).get("configurable", {}).get("thread_id", "")
         if needs_approval and needs_approval(step):
             problem = precheck(step) if precheck else None
             if problem:
                 result = {"step": step, "ok": False, "output": problem}
             else:
-                request = approval_request(step, attempt)
+                request = approval_request(step, attempt, thread_id)
                 # A bad decision isn't an error that kills the run: ask again,
                 # saying what was wrong. Each interrupt() in a node consumes the
                 # next resume value, so the loop also replays correctly on resume.
@@ -94,7 +114,12 @@ def build_graph(planner: Planner, actor: Actor, reflector: Reflector, *, checkpo
                         break
                     except ApprovalError as e:
                         raw = interrupt({**request, "error": str(e)})
-                if decision.approved:
+                if decision.approved and not claim(thread_id, request["call_id"]):
+                    # The same approval was already used (two resumes of one
+                    # pause). At most once: never run a high-risk call twice.
+                    result = {"step": step, "ok": False,
+                              "output": "not run: this approval was already used"}
+                elif decision.approved:
                     result = {**actor(step), "approved_by": decision.by}
                 else:
                     note = f": {decision.note}" if decision.note else ""
@@ -108,7 +133,7 @@ def build_graph(planner: Planner, actor: Actor, reflector: Reflector, *, checkpo
             "iterations": attempt + 1,
         }
 
-    def reflect(state: AgentState) -> dict:
+    def reflect(state: AgentState, config: RunnableConfig | None = None) -> dict:
         return {"verdict": reflector(state)}
 
     wrap = wrap or (lambda name, fn: fn)

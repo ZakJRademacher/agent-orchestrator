@@ -10,7 +10,10 @@ Key layout, under a configurable prefix `p`:
     {p}:ckpt:{thread}:{ns}:{id}     hash: checkpoint, metadata, parent id
     {p}:idx:{thread}:{ns}           sorted set of checkpoint ids (newest = highest)
     {p}:writes:{thread}:{ns}:{id}   hash: "task_id|idx" -> one pending write
-    {p}:ns:{thread}                 set of namespaces used by the thread
+    {p}:ns:{thread}                 sorted set of the thread's namespaces, first-seen order
+    {p}:claim:{thread}:{call_id}    set once when an approved call starts (at most once)
+
+Every id in a key is percent-encoded, so ':' inside an id is safe.
 
 Only plain Redis commands are used, so it runs on any Redis and on fakeredis
 in tests. Each checkpoint is stored whole (state included) rather than split
@@ -20,9 +23,11 @@ into per-channel blobs: simpler, at the cost of some duplicate storage.
 from __future__ import annotations
 
 import base64
+import time
 import json
 from collections.abc import Iterator, Sequence
 from typing import Any
+from urllib.parse import quote, unquote
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import (
@@ -36,6 +41,10 @@ from langgraph.checkpoint.base import (
     get_checkpoint_metadata,
     writes_sort_key,
 )
+
+
+def _q(part: str) -> str:
+    return quote(part, safe="")
 
 
 def _pack(typed: tuple[str, bytes]) -> str:
@@ -58,17 +67,23 @@ class RedisSaver(BaseCheckpointSaver[int]):
 
     # ---------- keys ----------------------------------------------------------
 
+    # Every id is percent-encoded, so a ':' (or a glob character) inside a
+    # thread id or namespace can never make two different keys collide.
+
     def _ckpt_key(self, thread: str, ns: str, cid: str) -> str:
-        return f"{self.prefix}:ckpt:{thread}:{ns}:{cid}"
+        return f"{self.prefix}:ckpt:{_q(thread)}:{_q(ns)}:{_q(cid)}"
 
     def _idx_key(self, thread: str, ns: str) -> str:
-        return f"{self.prefix}:idx:{thread}:{ns}"
+        return f"{self.prefix}:idx:{_q(thread)}:{_q(ns)}"
 
     def _writes_key(self, thread: str, ns: str, cid: str) -> str:
-        return f"{self.prefix}:writes:{thread}:{ns}:{cid}"
+        return f"{self.prefix}:writes:{_q(thread)}:{_q(ns)}:{_q(cid)}"
 
     def _ns_key(self, thread: str) -> str:
-        return f"{self.prefix}:ns:{thread}"
+        return f"{self.prefix}:ns:{_q(thread)}"
+
+    def _claim_key(self, thread: str, call_id: str) -> str:
+        return f"{self.prefix}:claim:{_q(thread)}:{_q(call_id)}"
 
     @staticmethod
     def _cfg(thread: str, ns: str, cid: str) -> RunnableConfig:
@@ -116,13 +131,14 @@ class RedisSaver(BaseCheckpointSaver[int]):
             threads = [config["configurable"]["thread_id"]]
         else:  # every thread: find them from the namespace sets
             start = len(f"{self.prefix}:ns:")
-            threads = [k[start:] for k in self._decode_all(self.r.scan_iter(match=f"{self.prefix}:ns:*"))]
+            threads = [unquote(k[start:])
+                       for k in self._decode_all(self.r.scan_iter(match=f"{self.prefix}:ns:*"))]
         only_ns = config["configurable"].get("checkpoint_ns") if config else None
         only_id = get_checkpoint_id(config) if config else None
         before_id = get_checkpoint_id(before) if before else None
 
         for thread in threads:
-            for ns in sorted(self._decode_all(self.r.smembers(self._ns_key(thread)))):
+            for ns in self._decode_all(self.r.zrange(self._ns_key(thread), 0, -1)):
                 if only_ns is not None and ns != only_ns:
                     continue
                 ids = self._decode_all(self.r.zrange(self._idx_key(thread, ns), 0, -1))
@@ -132,7 +148,8 @@ class RedisSaver(BaseCheckpointSaver[int]):
                     if before_id and cid >= before_id:
                         continue
                     found = self._load(thread, ns, cid)
-                    if found is None:  # expired between index read and load
+                    if found is None:  # expired: tidy the index as we go
+                        self.r.zrem(self._idx_key(thread, ns), cid)
                         continue
                     if filter and any(found.metadata.get(k) != v for k, v in filter.items()):
                         continue
@@ -163,7 +180,7 @@ class RedisSaver(BaseCheckpointSaver[int]):
             "parent": parent,
         })
         pipe.zadd(self._idx_key(thread, ns), {cid: 0})
-        pipe.sadd(self._ns_key(thread), ns)
+        pipe.zadd(self._ns_key(thread), {ns: time.time_ns()}, nx=True)
         if self.ttl:
             for k in (key, self._idx_key(thread, ns), self._ns_key(thread)):
                 pipe.expire(k, self.ttl)
@@ -194,8 +211,17 @@ class RedisSaver(BaseCheckpointSaver[int]):
         pipe.execute()
 
     def delete_thread(self, thread_id: str) -> None:
-        for ns in self._decode_all(self.r.smembers(self._ns_key(thread_id))):
-            for cid in self._decode_all(self.r.zrange(self._idx_key(thread_id, ns), 0, -1)):
-                self.r.delete(self._ckpt_key(thread_id, ns, cid), self._writes_key(thread_id, ns, cid))
-            self.r.delete(self._idx_key(thread_id, ns))
-        self.r.delete(self._ns_key(thread_id))
+        """Remove everything stored for a thread, including claims and any
+        writes whose index entry already expired."""
+        t = _q(thread_id)
+        doomed = [self._ns_key(thread_id)]
+        for kind in ("ckpt", "idx", "writes", "claim"):
+            doomed += self._decode_all(self.r.scan_iter(match=f"{self.prefix}:{kind}:{t}:*"))
+        if doomed:
+            self.r.delete(*doomed)
+
+    # ---------- approvals -----------------------------------------------------
+
+    def claim(self, thread_id: str, call_id: str) -> bool:
+        """True only for the first caller, across every process sharing this Redis."""
+        return bool(self.r.set(self._claim_key(thread_id, call_id), 1, nx=True, ex=self.ttl))

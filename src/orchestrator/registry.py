@@ -86,7 +86,9 @@ class ToolRegistry:
         return [self._tools[n].schema() for n in self.names()]
 
     def is_high_risk(self, call: ToolCall) -> bool:
-        return self.get(call["tool"]).risk == "high"
+        # An unknown tool can't run at all; the actor reports it as a failed step.
+        tool = self._tools.get(call["tool"])
+        return tool is not None and tool.risk == "high"
 
     def validate(self, name: str, args: dict) -> ToolInput:
         tool = self.get(name)

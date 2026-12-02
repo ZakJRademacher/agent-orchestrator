@@ -32,15 +32,16 @@ class ApprovalDecision(BaseModel):
     note: str = ""
 
 
-def call_id(call: ToolCall, attempt: int) -> str:
-    """A short fingerprint of one specific call: tool, arguments and attempt number."""
-    blob = json.dumps({"tool": call["tool"], "args": call.get("args", {}), "attempt": attempt},
+def call_id(call: ToolCall, attempt: int, thread_id: str = "") -> str:
+    """A short fingerprint of one specific call: run, tool, arguments and attempt number."""
+    blob = json.dumps({"thread": thread_id, "tool": call["tool"], "args": call.get("args", {}),
+                       "attempt": attempt},
                       sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
-def approval_request(call: ToolCall, attempt: int) -> dict:
-    return {"call_id": call_id(call, attempt), "tool": call["tool"], "args": call.get("args", {})}
+def approval_request(call: ToolCall, attempt: int, thread_id: str = "") -> dict:
+    return {"call_id": call_id(call, attempt, thread_id), "tool": call["tool"], "args": call.get("args", {})}
 
 
 def parse_decision(raw, expected_call_id: str) -> ApprovalDecision:

@@ -44,7 +44,9 @@ def fold(events: Iterable[dict]) -> list[tuple[dict, dict]]:
     Applies updates the way the graph does: `results` is appended to,
     every other key is replaced.
     """
-    state: dict = {}
+    events = list(events)
+    start = next((e for e in events if e["node"] == "plan" and "goal" in e), {})
+    state: dict = {k: start[k] for k in ("goal", "max_iterations") if start.get(k) is not None}
     out = []
     for e in events:
         if e["event"] != "ok":

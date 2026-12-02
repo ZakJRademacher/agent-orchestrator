@@ -150,3 +150,32 @@ def test_round_trip_on_a_real_redis_server():
         assert saver.get_tuple(cfg("t1")).checkpoint["channel_values"]["verdict"] == "done"
     finally:
         saver.delete_thread("t1")
+
+
+# ---------- fixes from review --------------------------------------------------
+
+def test_colons_in_ids_cannot_make_threads_collide(server, redis_saver):
+    graph = three_steps(redis_saver)
+    graph.invoke({"goal": "x"}, cfg("a:b"))
+    graph.invoke({"goal": "y"}, cfg("a"))
+    redis_saver.delete_thread("a")
+    assert graph.get_state(cfg("a:b")).values["verdict"] == "done"
+    assert graph.get_state(cfg("a")).values == {}
+    assert {t.config["configurable"]["thread_id"] for t in redis_saver.list(None)} == {"a:b"}
+
+
+def test_delete_thread_also_removes_writes_whose_index_expired(server, redis_saver):
+    three_steps(redis_saver).invoke({"goal": "x"}, cfg("t1"))
+    r = fakeredis.FakeRedis(server=server)
+    for key in r.keys("agent:idx:*") + r.keys("agent:ns:*"):
+        r.delete(key)  # as if these expired first
+    redis_saver.delete_thread("t1")
+    assert r.keys("*") == []
+
+
+def test_claim_succeeds_once_across_processes(server):
+    first = RedisSaver(fakeredis.FakeRedis(server=server))
+    second = RedisSaver(fakeredis.FakeRedis(server=server))
+    assert first.claim("t1", "call-1") is True
+    assert second.claim("t1", "call-1") is False
+    assert second.claim("t2", "call-1") is True

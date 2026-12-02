@@ -15,7 +15,7 @@ START ─▶ plan ─▶ act ─▶ reflect ─┬─▶ act      (more steps to
 | Agent graph | [`graph.py`](src/orchestrator/graph.py) | Plan, act and reflect nodes. Each node's logic is a function passed in, so a model can be plugged in without changing the wiring. The router is plain code and enforces an iteration cap. |
 | Typed tools | [`registry.py`](src/orchestrator/registry.py) | Every tool declares a pydantic input model, a description and a risk level. Arguments are checked before the tool runs, and the schemas come out in Claude's tool format. |
 | Redis memory | [`redis_saver.py`](src/orchestrator/redis_saver.py) | A LangGraph checkpointer on plain Redis commands. State is saved after every step, so a run can stop and resume in another process. |
-| Human approval | [`approval.py`](src/orchestrator/approval.py) | High-risk calls pause the run. A decision must name the exact call it approves; a denial always sends the agent back to plan. |
+| Human approval | [`approval.py`](src/orchestrator/approval.py) | High-risk calls pause the run. A decision must name the exact call it approves, an approved call runs at most once, and a denial always sends the agent back to plan. |
 | Step log and replay | [`steplog.py`](src/orchestrator/steplog.py), [`replay.py`](src/orchestrator/replay.py) | One JSON line per node run (timing, crashes with tracebacks, approval pauses, secrets masked). Replay prints a timeline and the first failure, and re-runs with recorded tool outputs. |
 
 Why each part is built the way it is: [docs/decisions.md](docs/decisions.md).
@@ -57,7 +57,9 @@ To read a saved log: `python -m orchestrator.replay path\to\steps.jsonl --run <t
 
 The tests use fake planners and tools, so they call no model and need no server. The Redis checkpointer is tested against LangGraph's own `InMemorySaver`: same graph, both savers, and the state and history must match exactly. One test runs against a real Redis server when `REDIS_URL` is set.
 
-## Not built yet
+## Not built yet, and known limits
 
 - A model-backed planner and reflector (Claude through the Anthropic SDK), with an evaluation set to measure them.
 - Async versions of the Redis checkpointer's methods.
+- The demo's sandbox checks paths before each file operation. It keeps a planner inside the folder, but it is not a defence against another process swapping a folder for a link at the same moment.
+- Replay matches calls with secrets masked, so two calls that differ only in a secret are treated as the same call.
