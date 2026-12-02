@@ -1,0 +1,63 @@
+# Agent Orchestrator
+
+An agent orchestration system on [LangGraph](https://github.com/langchain-ai/langgraph): a plan → act → reflect loop with typed tools, memory kept in Redis between steps, a human approval checkpoint before high-risk actions, and a step log you can replay to debug a failed run.
+
+```
+START ─▶ plan ─▶ act ─▶ reflect ─┬─▶ act      (more steps to run)
+           │      ▲              ├─▶ plan     (step failed, or a human said no)
+           ▼      │              └─▶ END      (done, or the iteration cap is reached)
+          END     └── pauses here for approval when the next call is high-risk
+   (empty plan)
+```
+
+| Part | Where | What it does |
+|---|---|---|
+| Agent graph | [`graph.py`](src/orchestrator/graph.py) | Plan, act and reflect nodes. Each node's logic is a function passed in, so a model can be plugged in without changing the wiring. The router is plain code and enforces an iteration cap. |
+| Typed tools | [`registry.py`](src/orchestrator/registry.py) | Every tool declares a pydantic input model, a description and a risk level. Arguments are checked before the tool runs, and the schemas come out in Claude's tool format. |
+| Redis memory | [`redis_saver.py`](src/orchestrator/redis_saver.py) | A LangGraph checkpointer on plain Redis commands. State is saved after every step, so a run can stop and resume in another process. |
+| Human approval | [`approval.py`](src/orchestrator/approval.py) | High-risk calls pause the run. A decision must name the exact call it approves; a denial always sends the agent back to plan. |
+| Step log and replay | [`steplog.py`](src/orchestrator/steplog.py), [`replay.py`](src/orchestrator/replay.py) | One JSON line per node run (timing, crashes with tracebacks, approval pauses, secrets masked). Replay prints a timeline and the first failure, and re-runs with recorded tool outputs. |
+
+Why each part is built the way it is: [docs/decisions.md](docs/decisions.md).
+
+## Run it
+
+Needs Python 3.12+.
+
+```
+python -m venv .venv
+.venv\Scripts\python -m pip install -e .[dev]
+.venv\Scripts\python -m orchestrator.demo
+```
+
+The demo is a scripted agent that tidies a temporary folder. It lists and reads files, then asks before deleting one:
+
+```
+Approval needed: delete_file({'path': 'old.log'})  [call 35333eef72dc561b]
+Approve? [y/N] n
+
+Step log, replayed:
+  #6   act    0.1 ms  PAUSED for approval: delete_file(path='old.log')
+  #7   act    0.1 ms  delete_file(path='old.log') -> DENIED: denied by demo-user
+  #8   reflect 0.0 ms verdict: done
+  #9   plan   0.0 ms  plan: list_files()
+  ...
+Files left: old.log, todo.txt
+```
+
+It uses an in-memory Redis stand-in ([fakeredis](https://github.com/cunla/fakeredis-py)) unless `REDIS_URL` points at a real server.
+
+To read a saved log: `python -m orchestrator.replay path\to\steps.jsonl --run <thread id>`.
+
+## Tests
+
+```
+.venv\Scripts\python -m pytest
+```
+
+The tests use fake planners and tools, so they call no model and need no server. The Redis checkpointer is tested against LangGraph's own `InMemorySaver`: same graph, both savers, and the state and history must match exactly. One test runs against a real Redis server when `REDIS_URL` is set.
+
+## Not built yet
+
+- A model-backed planner and reflector (Claude through the Anthropic SDK), with an evaluation set to measure them.
+- Async versions of the Redis checkpointer's methods.
