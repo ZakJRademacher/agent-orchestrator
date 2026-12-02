@@ -35,8 +35,12 @@ def route_after_reflect(state: AgentState) -> Literal["act", "plan", "end"]:
     return "plan"  # "continue", but the plan ran out before the goal was met
 
 
-def build_graph(planner: Planner, actor: Actor, reflector: Reflector):
-    """Wire the three nodes together and return a compiled, runnable graph."""
+def build_graph(planner: Planner, actor: Actor, reflector: Reflector, *, checkpointer=None):
+    """Wire the three nodes together and return a compiled, runnable graph.
+
+    With a checkpointer (for example RedisSaver), the state is saved after every
+    step, so a run can be paused and resumed by its `thread_id`.
+    """
 
     def plan(state: AgentState) -> dict:
         steps = planner(state["goal"], state.get("results", []))
@@ -64,4 +68,4 @@ def build_graph(planner: Planner, actor: Actor, reflector: Reflector):
     graph.add_conditional_edges(
         "reflect", route_after_reflect, {"act": "act", "plan": "plan", "end": END}
     )
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)

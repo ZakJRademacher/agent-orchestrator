@@ -6,10 +6,11 @@ requires-python = ">=3.12"
 dependencies = [
     "langgraph>=1.2,<2",
     "pydantic>=2.7,<3",
+    "redis>=5,<9",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9"]
+dev = ["pytest>=9", "fakeredis>=2.20"]
 
 [build-system]
 requires = ["setuptools>=69"]
