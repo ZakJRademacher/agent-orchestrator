@@ -35,3 +35,12 @@ def test_tools_cannot_escape_the_workspace(tmp_path):
         result = act({"tool": tool, "args": {"path": "../secret.txt"}})
         assert result["ok"] is False and "outside the workspace" in result["output"]
     assert (tmp_path / "secret.txt").exists()
+
+
+def test_the_step_log_is_kept_outside_the_workspace(tmp_path):
+    # The agent lists and deletes files in its workspace; its own audit log must not be one of them.
+    workspace, logs = tmp_path / "workspace", tmp_path / "logs"
+    workspace.mkdir()
+    run("y", workspace, out=lambda s: None, log_path=logs / "steps.jsonl")
+    assert sorted(p.name for p in workspace.iterdir()) == ["todo.txt"]
+    assert (logs / "steps.jsonl").exists()

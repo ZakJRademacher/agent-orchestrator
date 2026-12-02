@@ -39,3 +39,4 @@ One line each: the decision, and why.
 - **A cut-off or refused reply raises instead of becoming a plan.** Half a plan could skip the step that made the rest safe; the step log records the crash (2026-12-02).
 - **Evals are graded by code, not by another model.** Each case says exactly what passes, so grades never drift and a run only pays for the calls being tested (2026-12-02).
 - **The eval runner checks the worst case before every call.** A budget that is checked after spending can be passed by one expensive reply; checking a full-length reply first means it never is (2026-12-02).
+- **The demo keeps its step log outside the agent's folder.** A live Claude run listed the log folder among the files to tidy and wasn't sure it had finished; an agent should never see, or be able to delete, its own audit log (2026-12-02).

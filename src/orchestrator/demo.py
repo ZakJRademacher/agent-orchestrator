@@ -104,12 +104,16 @@ def redis_client():
 
 
 def run(decision: str | None, workdir: Path, out=print, ask=input, *, client=None,
-        goal: str = "tidy the workspace") -> dict:
-    """Run the demo. With an anthropic client, Claude plans and reflects instead of the script."""
+        goal: str = "tidy the workspace", log_path: Path | None = None) -> dict:
+    """Run the demo. With an anthropic client, Claude plans and reflects instead of the script.
+
+    The step log lives outside the workspace (next to it by default), so the
+    agent can neither see its own audit log nor delete it.
+    """
     (workdir / "todo.txt").write_text("ship the demo", encoding="utf-8")
     (workdir / "old.log").write_text("stale", encoding="utf-8")
     reg = workspace_tools(workdir)
-    log_path = workdir / "logs" / "steps.jsonl"
+    log_path = log_path or workdir.parent / f"{workdir.name}-logs" / "steps.jsonl"
 
     if client is None:
         planner, reflect = scripted_planner, reflector
@@ -157,7 +161,10 @@ def main(argv: list[str] | None = None) -> int:
         import anthropic
         client = anthropic.Anthropic()
     with tempfile.TemporaryDirectory() as tmp:
-        run(args.decision, Path(tmp), client=client, goal=goal)
+        workspace = Path(tmp) / "workspace"
+        workspace.mkdir()
+        run(args.decision, workspace, client=client, goal=goal,
+            log_path=Path(tmp) / "logs" / "steps.jsonl")
     return 0
 
 
