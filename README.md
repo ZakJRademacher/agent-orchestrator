@@ -1,5 +1,9 @@
 # Agent Orchestrator
 
+![The run viewer stepping through a run where a reviewer refused a delete and the agent re-planned](docs/viewer.png)
+
+**[Open the run viewer](https://zakjrademacher.github.io/agent-orchestrator/)** to step through recorded runs in your browser.
+
 An agent orchestration system on [LangGraph](https://github.com/langchain-ai/langgraph): a plan → act → reflect loop with typed tools, memory kept in Redis between steps, a human approval checkpoint before high-risk actions, and a step log you can replay to debug a failed run.
 
 ```
