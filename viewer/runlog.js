@@ -75,8 +75,11 @@ export function describeCall(call) {
 //   "error"                     a node crashed
 //   "info"                      anything else (plan, reflect)
 export function stepStatus(event) {
-  // TODO(human)
-  return "info";
+  if (event.event === "error" || event.event === "paused") return event.event;
+  if (event.node !== "act") return "info";
+  const result = event.update.results[0];
+  if (result.ok) return "ok";
+  return result.denied ? "denied" : "failed";
 }
 
 // Index of the first crash or unsuccessful tool step, or -1. Mirrors replay.first_failure().
