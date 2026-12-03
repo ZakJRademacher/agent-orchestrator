@@ -94,6 +94,14 @@ export function firstFailure(events) {
   );
 }
 
+// How long the player stays on a step before moving on, in milliseconds.
+// `speed` is the playback speed the viewer picked: 1, 2 or 4.
+export function dwellMs(event, speed = 1) {
+  // TODO(human): decide how long each kind of step stays on screen.
+  // Placeholder: every step gets the same time, whatever happened in it.
+  return 1200 / speed;
+}
+
 // Matches DEFAULT_MAX_ITERATIONS in orchestrator/graph.py.
 export const DEFAULT_MAX_ITERATIONS = 10;
 

@@ -13,61 +13,46 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <aside class="rail" aria-label="Viewer navigation">
-    <a href="#run" class="brand">ZR /</a>
+  <aside class="rail" aria-label="Runs">
+    <a href="https://github.com/ZakJRademacher/agent-orchestrator" class="brand" aria-label="Code on GitHub">ZR /</a>
     <div class="rail-name">Agent <br>Run Viewer</div>
-    <nav>
-      <a href="#run" aria-current="true">Run</a>
-      <a href="#timeline">Timeline</a>
-      <a href="#inspect">Step and state</a>
+    <p class="rail-about">An agent that plans with Claude, runs typed tools and stops for a person before anything risky. Pick a run and step through it like a debugger.</p>
+
+    <nav class="run-list" aria-labelledby="runs-label">
+      <h2 id="runs-label" class="rail-label">Recorded runs</h2>
+      <ul id="run-list"></ul>
     </nav>
-    <div class="rail-window">
-      <span>RECORDED RUNS</span>
-      <strong id="rail-count">Sample runs</strong>
-      Real agent code, state saved to Redis after every step
+
+    <label class="file-button">
+      <input type="file" id="file-input" accept=".jsonl,.json,.txt">
+      Open your own log file
+    </label>
+
+    <div class="rail-credit">
+      <a href="https://github.com/ZakJRademacher/agent-orchestrator">Code</a>
+      <a href="https://github.com/ZakJRademacher/agent-orchestrator/blob/main/docs/decisions.md">Design decisions</a>
+      <a href="https://github.com/ZakJRademacher/agent-orchestrator/blob/main/evals/README.md">Evals</a>
+      <span>Portfolio project by Zak Rademacher. LangGraph, Redis and Claude.</span>
     </div>
-    <div class="rail-credit">PORTFOLIO PROJECT<br>LangGraph and Claude<br>Zak Rademacher</div>
   </aside>
 
   <main>
-    <header class="masthead">
-      <a href="https://github.com/ZakJRademacher/agent-orchestrator" class="identity">AGENTS / RUN VIEWER</a>
-      <div class="period"><i></i>PLAN, ACT, REFLECT <span>/</span> RECORDED RUNS</div>
+    <header class="run-head">
+      <div>
+        <h1 id="run-title">Loading runs</h1>
+        <p id="run-summary" class="run-summary"></p>
+      </div>
+      <dl class="run-facts">
+        <div><dt>Goal</dt><dd id="run-goal">&nbsp;</dd></div>
+        <div><dt>Outcome</dt><dd><span id="run-outcome" class="outcome" role="status"></span></dd></div>
+      </dl>
     </header>
 
-    <section class="overview" id="run" aria-labelledby="page-title">
-      <div class="headline">
-        <div class="eyebrow"><span class="section-number">01</span>THE RUN</div>
-        <h1 id="page-title">Every step recorded. <span>Every run replayable.</span></h1>
-        <p class="standfirst">An agent that plans with Claude, runs typed tools and stops for a person before anything risky. Pick a run and step through it like a debugger.</p>
-        <div class="run-pick">
-          <label for="run-select">Run</label>
-          <select id="run-select"></select>
-          <label class="file-button">
-            <input type="file" id="file-input" accept=".jsonl,.json,.txt">
-            Open a log file
-          </label>
-        </div>
-      </div>
-
-      <div class="card run-card">
-        <div class="card-head">
-          <div class="eyebrow">THIS RUN</div>
-          <p id="run-outcome" class="outcome" role="status"></p>
-        </div>
-        <h2 id="run-title"></h2>
-        <p id="run-summary" class="run-summary"></p>
-        <p id="run-goal" class="goal"></p>
-      </div>
-    </section>
-
-    <section class="card track-card" id="timeline" aria-labelledby="timeline-title">
-      <div class="card-head">
-        <div>
-          <div class="eyebrow"><span class="section-number">02</span>TIMELINE</div>
-          <h2 id="timeline-title">Plan, act, reflect</h2>
-        </div>
+    <section class="panel track-panel" aria-labelledby="timeline-title">
+      <div class="panel-head">
+        <h2 id="timeline-title">Timeline</h2>
         <ul class="legend" aria-label="Key">
+          <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><circle r="5" class="m-info"/></svg>Plan or reflect</li>
           <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><circle r="5" class="m-ok"/></svg>Tool worked</li>
           <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><circle r="5" class="m-failed"/></svg>Tool failed</li>
           <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><g class="m-paused"><circle r="6.5"/><rect x="-3" y="-3.5" width="2" height="7"/><rect x="1" y="-3.5" width="2" height="7"/></g></svg>Waiting for approval</li>
@@ -79,34 +64,46 @@
            aria-label="Run timeline. Use the left and right arrow keys to move between steps.">
         <svg id="track" role="group" aria-label="Steps of the run"></svg>
       </div>
-      <div class="track-controls">
-        <button type="button" id="prev">Previous step</button>
-        <button type="button" id="next">Next step</button>
-        <button type="button" id="failure">Go to first failure</button>
-        <span class="hint">Arrow keys step through the run.</span>
+      <div class="transport" role="toolbar" aria-label="Step controls">
+        <button type="button" id="first" class="icon" aria-label="First step" title="First step (Home)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="2" height="10"/><path d="M13 3v10L6 8z"/></svg></button>
+        <button type="button" id="prev" class="icon" aria-label="Previous step" title="Previous step (←)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3v10L4 8z"/></svg></button>
+        <button type="button" id="play" class="play" aria-label="Play" title="Play or pause (Space)">
+          <svg viewBox="0 0 16 16" aria-hidden="true" class="i-play"><path d="M5 2.5v11L13.5 8z"/></svg>
+          <svg viewBox="0 0 16 16" aria-hidden="true" class="i-pause"><rect x="3.5" y="3" width="3" height="10"/><rect x="9.5" y="3" width="3" height="10"/></svg></button>
+        <button type="button" id="next" class="icon" aria-label="Next step" title="Next step (→)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l7-5z"/></svg></button>
+        <button type="button" id="last" class="icon" aria-label="Last step" title="Last step (End)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10l7-5z"/><rect x="11" y="3" width="2" height="10"/></svg></button>
+        <span class="counter" id="counter" aria-live="polite"></span>
+        <div class="speed" role="radiogroup" aria-label="Playback speed">
+          <button type="button" role="radio" data-speed="1" aria-checked="true">1×</button>
+          <button type="button" role="radio" data-speed="2" aria-checked="false">2×</button>
+          <button type="button" role="radio" data-speed="4" aria-checked="false">4×</button>
+        </div>
+        <button type="button" id="failure" class="failure">Go to first failure</button>
       </div>
     </section>
 
-    <div class="inspect" id="inspect">
-      <section class="card step" aria-labelledby="step-title" aria-live="polite">
-        <div class="eyebrow"><span class="section-number">03</span>WHAT HAPPENED</div>
-        <h2 id="step-title"></h2>
-        <div id="step-body"></div>
+    <div class="inspect">
+      <section class="panel step" aria-labelledby="step-title" aria-live="polite">
+        <div class="panel-head">
+          <h2 id="step-title">What happened</h2>
+          <span class="time" id="step-time"></span>
+        </div>
+        <div id="step-body" class="panel-body"></div>
       </section>
-      <section class="card state" aria-labelledby="state-title">
-        <div class="eyebrow"><span class="section-number">04</span>MEMORY</div>
-        <h2 id="state-title">State after this step</h2>
-        <dl id="state-body"></dl>
+      <section class="panel state" aria-labelledby="state-title">
+        <div class="panel-head">
+          <h2 id="state-title">Memory after this step</h2>
+          <span class="changed-key">Changed by this step</span>
+        </div>
+        <dl id="state-body" class="panel-body"></dl>
       </section>
     </div>
 
-    <footer>
-      <span><a href="https://github.com/ZakJRademacher/agent-orchestrator">Code on GitHub</a></span>
-      <span><a href="https://github.com/ZakJRademacher/agent-orchestrator/blob/main/docs/decisions.md">Design decisions</a></span>
-      <span><a href="https://github.com/ZakJRademacher/agent-orchestrator/blob/main/evals/README.md">Evals</a></span>
-      <span>Independent portfolio project</span>
-      <p>The sample runs were recorded by running the agent's real code (<code>tools/record_samples.py</code>): one with Claude planning and reflecting, the rest with scripted planners so each failure can be shown on purpose. Machine paths are replaced with placeholders. A log file you open is read in your browser and never uploaded.</p>
-    </footer>
+    <p class="about-runs">The sample runs were recorded by running the agent's real code (<code>tools/record_samples.py</code>): one with Claude planning and reflecting, the rest with scripted planners so each failure can be shown on purpose. Machine paths are replaced with placeholders. A log file you open is read in your browser and never uploaded.</p>
   </main>
 </body>
 </html>
