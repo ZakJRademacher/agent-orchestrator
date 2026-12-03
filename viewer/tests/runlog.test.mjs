@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  changedKeys, describeCall, firstFailure, fold, groupRuns, outcome, parseJsonl,
+  changedKeys, describeCall, DWELL, dwellMs, firstFailure, fold, groupRuns, outcome, parseJsonl,
   statesAfterEach, stepStatus,
 } from "../runlog.js";
 
@@ -104,4 +104,20 @@ test("statesAfterEach seeds the start the way fold does", () => {
   const crash = { run: "t", node: "plan", event: "error", goal: "g", max_iterations: null,
     error: { type: "ValueError" } };
   assert.deepEqual(statesAfterEach([crash]), [{ goal: "g" }]);
+});
+
+test("dwellMs lingers on the moments worth reading and scales with speed", () => {
+  const events = run("denied-delete");
+  const paused = events.find((e) => e.event === "paused");
+  const refused = events.find((e) => stepStatus(e) === "denied");
+  const worked = events.find((e) => stepStatus(e) === "ok");
+  const verdict = events.find((e) => e.node === "reflect");
+  for (const e of [paused, refused]) assert.equal(dwellMs(e), DWELL.notable);
+  assert.equal(dwellMs(run("planner-crash").at(-1)), DWELL.notable);
+  assert.ok(dwellMs(worked) < DWELL.notable);
+  assert.equal(dwellMs(verdict), DWELL.reflect);
+  // A plan stays longer the more steps it lists.
+  const plan = (n) => ({ ...start, update: { plan: Array(n).fill({ tool: "t", args: {} }) } });
+  assert.ok(dwellMs(plan(3)) > dwellMs(plan(1)));
+  assert.equal(dwellMs(paused, 4), DWELL.notable / 4);
 });

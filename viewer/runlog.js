@@ -96,10 +96,19 @@ export function firstFailure(events) {
 
 // How long the player stays on a step before moving on, in milliseconds.
 // `speed` is the playback speed the viewer picked: 1, 2 or 4.
+// Failures, refusals, pauses and crashes are the moments worth reading, so they
+// stay longest; a plan stays a little longer for each step it lists. The real
+// `ms` is ignored on purpose: a Claude call takes seconds and a tool call one
+// millisecond, so real time would make every tool step invisible.
+export const DWELL = { base: 1100, reflect: 900, perPlanStep: 250, notable: 2600 };
+
 export function dwellMs(event, speed = 1) {
-  // TODO(human): decide how long each kind of step stays on screen.
-  // Placeholder: every step gets the same time, whatever happened in it.
-  return 1200 / speed;
+  const status = stepStatus(event);
+  let ms = DWELL.base;
+  if (["failed", "denied", "paused", "error"].includes(status)) ms = DWELL.notable;
+  else if (event.node === "plan") ms = DWELL.base + DWELL.perPlanStep * (event.update?.plan?.length ?? 0);
+  else if (event.node === "reflect") ms = DWELL.reflect;
+  return ms / speed;
 }
 
 // Matches DEFAULT_MAX_ITERATIONS in orchestrator/graph.py.
