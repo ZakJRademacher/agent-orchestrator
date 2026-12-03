@@ -10,7 +10,7 @@ const LANES = { plan: 42, act: 96, reflect: 150 };
 const LANE_NAMES = { plan: "Plan", act: "Act", reflect: "Reflect" };
 const LEFT = 92;
 const MIN_STEP = 64;  // the steps spread out to fill the panel, but never closer than this
-const MAX_STEP = 150;
+const MAX_STEP = 220;
 let STEP = MIN_STEP;
 
 const STATE_ROWS = [
@@ -250,7 +250,8 @@ function drawState() {
     // For a single value, show what it was, like a debugger's watch window.
     const showWas = isChanged && !["plan", "results"].includes(key);
     return el("div", { class: `state-row${isChanged ? " changed" : ""}` },
-      el("dt", {}, key, el("small", {}, hint)),
+      el("dt", {}, key, el("small", {}, hint),
+        isChanged ? el("span", { class: "sr-only" }, ", changed by this step") : null),
       el("dd", {}, stateValue(key, state[key], state, before),
         showWas ? el("span", { class: "was" }, "was ",
           before[key] === undefined ? "not set" : el("s", {}, plain(before[key]))) : null));
@@ -258,6 +259,13 @@ function drawState() {
 }
 
 // ---------- selecting ----------
+
+function centreTrack({ smooth = true } = {}) {
+  const box = $("track-scroll");
+  const [x] = point(current.index, current.events[current.index]);
+  const motion = smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  box.scrollTo({ left: x - box.clientWidth / 2, behavior: motion ? "smooth" : "auto" });
+}
 
 function select(i, { scroll = true } = {}) {
   const { events } = current;
@@ -274,12 +282,7 @@ function select(i, { scroll = true } = {}) {
   const atEnd = current.index === events.length - 1;
   $("first").disabled = $("prev").disabled = atStart;
   $("next").disabled = $("last").disabled = atEnd;
-  if (scroll) {
-    const box = $("track-scroll");
-    const [x] = point(current.index, e);
-    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    box.scrollTo({ left: x - box.clientWidth / 2, behavior: smooth ? "smooth" : "auto" });
-  }
+  if (scroll) centreTrack();
   if (current.key?.startsWith("sample:")) {
     history.replaceState(null, "", `#run=${current.key.slice(7)}&step=${e.seq}`);
   }
@@ -352,15 +355,18 @@ async function loadSamples() {
   if (!response.ok) throw new Error(`runs/index.json returned ${response.status}`);
   const index = await response.json();
   // The logs are small, so load them all: the list can then say how each run ended.
-  const loaded = await Promise.all(index.map(async (s) => {
+  const settled = await Promise.allSettled(index.map(async (s) => {
     const r = await fetch(`runs/${s.file}`);
     if (!r.ok) throw new Error(`runs/${s.file} returned ${r.status}`);
     return { ...s, events: parseJsonl(await r.text()) };
   }));
-  for (const s of loaded) {
+  const loaded = settled.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  if (!loaded.length) throw new Error(settled[0]?.reason?.message ?? "the list of runs is empty");
+  const items = loaded.map((s) => {
     runs.set(`sample:${s.name}`, { title: s.title, summary: s.summary, events: s.events });
-    $("run-list").append(runButton(`sample:${s.name}`));
-  }
+    return runButton(`sample:${s.name}`);
+  });
+  $("run-list").prepend(...items); // above any log file opened while these loaded
 }
 
 async function openFile(file) {
@@ -376,6 +382,7 @@ async function openFile(file) {
     history.replaceState(null, "", location.pathname);
     show(`file:${file.name}:${found[0].run}`);
   } catch (err) {
+    stop();
     $("step-body").replaceChildren(el("p", { class: "notice" },
       `${file.name} couldn't be read: ${err.message}. Open a steps .jsonl file written by the step logger.`));
   }
@@ -390,7 +397,7 @@ function onKey(event) {
   if (event.key in moves) { stop(); select(current.index + moves[event.key]); }
   else if (event.key === "Home") { stop(); select(0); }
   else if (event.key === "End") { stop(); select(current.events.length - 1); }
-  else if (event.key === " ") togglePlay();
+  else if (event.key === " ") { if (!event.repeat) togglePlay(); }
   else return;
   event.preventDefault();
 }
@@ -407,24 +414,30 @@ async function start() {
   $("play").addEventListener("click", togglePlay);
   document.querySelectorAll(".speed button").forEach((b) => b.addEventListener("click", () => {
     player.speed = Number(b.dataset.speed);
-    document.querySelectorAll(".speed button").forEach((o) => o.setAttribute("aria-checked", String(o === b)));
+    document.querySelectorAll(".speed button").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
   }));
   document.addEventListener("keydown", onKey);
   let resizing;
   addEventListener("resize", () => {
     clearTimeout(resizing);
-    resizing = setTimeout(() => current.events.length && drawTrack(), 100);
+    resizing = setTimeout(() => {
+      if (!current.events.length) return;
+      drawTrack();
+      centreTrack({ smooth: false });
+    }, 100);
   });
 
   try {
     await loadSamples();
   } catch (err) {
+    if (current.key) return; // the visitor already opened a log of their own
     $("run-title").textContent = "Sample runs unavailable";
     $("step-body").replaceChildren(el("p", { class: "notice" },
       `The sample runs couldn't be loaded (${err.message}). You can still open a log file of your own.`));
     return;
   }
 
+  if (current.key) return; // the visitor already opened a log of their own
   const params = new URLSearchParams(location.hash.slice(1));
   const wanted = `sample:${params.get("run")}`;
   show(runs.has(wanted) ? wanted : runs.keys().next().value, { step: params.get("step") });

@@ -77,10 +77,10 @@
         <button type="button" id="last" class="icon" aria-label="Last step" title="Last step (End)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10l7-5z"/><rect x="11" y="3" width="2" height="10"/></svg></button>
         <span class="counter" id="counter" aria-live="polite"></span>
-        <div class="speed" role="radiogroup" aria-label="Playback speed">
-          <button type="button" role="radio" data-speed="1" aria-checked="true">1×</button>
-          <button type="button" role="radio" data-speed="2" aria-checked="false">2×</button>
-          <button type="button" role="radio" data-speed="4" aria-checked="false">4×</button>
+        <div class="speed" role="group" aria-label="Playback speed">
+          <button type="button" data-speed="1" aria-pressed="true">1×</button>
+          <button type="button" data-speed="2" aria-pressed="false">2×</button>
+          <button type="button" data-speed="4" aria-pressed="false">4×</button>
         </div>
         <button type="button" id="failure" class="failure">Go to first failure</button>
       </div>
@@ -92,14 +92,14 @@
           <h2 id="step-title">What happened</h2>
           <span class="time" id="step-time"></span>
         </div>
-        <div id="step-body" class="panel-body"></div>
+        <div id="step-body" class="panel-body" tabindex="0" aria-label="What happened at this step"></div>
       </section>
       <section class="panel state" aria-labelledby="state-title">
         <div class="panel-head">
           <h2 id="state-title">Memory after this step</h2>
           <span class="changed-key">Changed by this step</span>
         </div>
-        <dl id="state-body" class="panel-body"></dl>
+        <dl id="state-body" class="panel-body" tabindex="0" aria-label="Memory after this step"></dl>
       </section>
     </div>
 
