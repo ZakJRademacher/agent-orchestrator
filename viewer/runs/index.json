@@ -1,5 +1,11 @@
 [
   {
+    "name": "claude-delete-logs",
+    "title": "Claude plans, a person approves",
+    "summary": "A real Claude run. It lists the folder, plans the delete of old.log, waits for a reviewer to approve it, then checks the goal is met.",
+    "file": "claude-delete-logs.jsonl"
+  },
+  {
     "name": "approved-delete",
     "title": "Delete approved",
     "summary": "Lists and reads the workspace, pauses before deleting old.log, and a reviewer approves.",

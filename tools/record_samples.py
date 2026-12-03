@@ -10,6 +10,7 @@ write anything that still contains one.
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import sys
@@ -54,12 +55,17 @@ def planner_from(*plans):
     return plan
 
 
-def record(name, planner, decisions, workdir: Path, log: Path, goal: str, expect_crash=False):
+def record(name, planner, decisions, workdir: Path, log: Path, goal: str, expect_crash=False,
+           reflect=reflector, client=None):
+    """Record one run. With an anthropic client, Claude plans and reflects instead."""
     (workdir / "todo.txt").write_text("ship the demo", encoding="utf-8")
     (workdir / "old.log").write_text("stale", encoding="utf-8")
     reg = workspace_tools(workdir)
+    if client is not None:
+        from orchestrator.claude_nodes import claude_planner, claude_reflector
+        planner, reflect = claude_planner(client, reg), claude_reflector(client)
     graph = build_graph(
-        planner, registry_actor(reg), reflector,
+        planner, registry_actor(reg), reflect,
         checkpointer=RedisSaver(fakeredis.FakeRedis(), prefix="samples"),
         needs_approval=reg.is_high_risk, precheck=precheck_with(reg),
         wrap=StepLogger(log).wrap,
@@ -81,6 +87,15 @@ def record(name, planner, decisions, workdir: Path, log: Path, goal: str, expect
 
 
 SCENARIOS = [
+    {
+        "name": "claude-delete-logs",
+        "title": "Claude plans, a person approves",
+        "summary": "A real Claude run. It lists the folder, plans the delete of old.log, "
+                   "waits for a reviewer to approve it, then checks the goal is met.",
+        "goal": "delete the log files in the workspace",
+        "claude": True,
+        "decisions": [{"approved": True}],
+    },
     {
         "name": "approved-delete",
         "title": "Delete approved",
@@ -155,27 +170,47 @@ def scrub(text: str, workdir: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main() -> int:
+def record_one(s: dict, client) -> str:
+    workdir = Path(tempfile.mkdtemp())
+    log = Path(tempfile.mkdtemp()) / "steps.jsonl"
+    try:
+        plans = s.get("plans", [])
+        record(s["name"], planner_from(*plans), s["decisions"], workdir, log, s["goal"],
+               expect_crash=any(isinstance(p, Exception) for p in plans), client=client)
+        return scrub(log.read_text(encoding="utf-8"), workdir)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+        shutil.rmtree(log.parent, ignore_errors=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Record the viewer's sample runs.")
+    parser.add_argument("--claude", action="store_true",
+                        help="also re-record the Claude runs (needs ANTHROPIC_API_KEY; a few cents). "
+                             "Without it, the Claude runs already recorded are kept as they are.")
+    args = parser.parse_args(argv)
+    client = None
+    if args.claude:
+        import anthropic
+        client = anthropic.Anthropic(max_retries=0)
+
     RUNS.mkdir(parents=True, exist_ok=True)
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     index, expected = [], {}
     for s in SCENARIOS:
-        workdir = Path(tempfile.mkdtemp())
-        log = Path(tempfile.mkdtemp()) / "steps.jsonl"
-        try:
-            record(s["name"], planner_from(*s["plans"]), s["decisions"], workdir, log, s["goal"],
-                   expect_crash=any(isinstance(p, Exception) for p in s["plans"]))
-            text = scrub(log.read_text(encoding="utf-8"), workdir)
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
-            shutil.rmtree(log.parent, ignore_errors=True)
+        out = RUNS / f"{s['name']}.jsonl"
+        if s.get("claude") and client is None:
+            if not out.exists():
+                raise SystemExit(f"{out.name} has never been recorded: run with --claude once")
+            text = out.read_text(encoding="utf-8")  # a model's run can't be re-made for free
+        else:
+            text = record_one(s, client if s.get("claude") else None)
         home = str(Path.home())
         for leak in (home, home.replace("\\", "\\\\"), Path.home().name):
             if leak in text:
                 at = text.index(leak)
                 raise SystemExit(f"refusing to write {s['name']}: machine path near "
                                  f"{text[max(0, at - 60):at + 60]!r}")
-        out = RUNS / f"{s['name']}.jsonl"
         out.write_text(text, encoding="utf-8")
         index.append({k: s[k] for k in ("name", "title", "summary")} | {"file": out.name})
         expected[s["name"]] = [state for _, state in fold(load_events(out))]
