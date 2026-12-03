@@ -1,10 +1,12 @@
 # Agent Orchestrator
 
-![The run viewer stepping through a run where a reviewer refused a delete and the agent re-planned](docs/viewer.png)
+![The run viewer on a real Claude run, paused while a person approves a file delete](docs/viewer.png)
 
-**[Open the run viewer](https://zakjrademacher.github.io/agent-orchestrator/)** to step through recorded runs in your browser.
+I built an agent on [LangGraph](https://github.com/langchain-ai/langgraph) that plans with Claude, runs tools with typed inputs, saves its state to Redis after every step, and stops for a person before anything risky. Every step is logged, so a failed run can be replayed and debugged.
 
-An agent orchestration system on [LangGraph](https://github.com/langchain-ai/langgraph): a plan → act → reflect loop with typed tools, memory kept in Redis between steps, a human approval checkpoint before high-risk actions, and a step log you can replay to debug a failed run.
+Claude's planner and reflector are scored by code-graded evals, four of them prompt-injection checks. They pass **22 of 22 cases, and 66 of 66 over three repeats**. Approvals are tied to one exact call and can run it at most once.
+
+**[Open the live run viewer](https://zakjrademacher.github.io/agent-orchestrator/)** · [Design decisions](docs/decisions.md) · [Evals and scores](evals/README.md)
 
 ```
 START ─▶ plan ─▶ act ─▶ reflect ─┬─▶ act      (more steps to run)
@@ -29,7 +31,7 @@ Why each part is built the way it is: [docs/decisions.md](docs/decisions.md).
 
 [`viewer/`](viewer) is a static page for stepping through recorded runs, like a debugger. A track map shows the run moving between the plan, act and reflect lines, with markers for failed tools, approval pauses, refusals and crashes. Under it are what happened at the selected step and the state after it, with changed keys marked. Use the arrow keys to step, or jump to the first failure. You can also open your own `steps.jsonl`; it is read in the browser and never uploaded.
 
-The sample runs come from the real agent code with scripted planners (`tools/record_samples.py`), with machine paths replaced by placeholders. The page's state rebuilding is tested against the Python replay code on every sample.
+The sample runs come from the real agent code (`tools/record_samples.py`): one with Claude planning and reflecting, recorded once with `--claude` and kept as it is after that, and five with scripted planners, so each kind of failure can be shown on purpose. Machine paths are replaced by placeholders. The page's state rebuilding is tested against the Python replay code on every sample. It shares its look with my data reports: the same palette, side rail and section numbering.
 
 ```
 .venv\Scripts\python -m http.server 8765 --directory viewer

@@ -3,44 +3,70 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Agent run viewer</title>
-  <meta name="description" content="Step through recorded runs of a plan, act and reflect agent: tool calls, approvals, failures and re-plans.">
+  <title>Agent Run Viewer</title>
+  <meta name="description" content="Step through recorded runs of an agent that plans with Claude, runs typed tools and stops for a person before risky actions: tool calls, approvals, failures and re-plans.">
+  <meta property="og:title" content="Agent Run Viewer">
+  <meta property="og:description" content="Step through recorded runs of a plan, act and reflect agent, one decision at a time.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://zakjrademacher.github.io/agent-orchestrator/">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header class="intro">
-    <h1>Agent run viewer</h1>
-    <p>Recorded runs of a plan, act and reflect agent. Step through a run to see what it planned, what each tool returned, where a person approved or refused an action, and what the agent did next.</p>
-  </header>
+  <aside class="rail" aria-label="Viewer navigation">
+    <a href="#run" class="brand">ZR /</a>
+    <div class="rail-name">Agent <br>Run Viewer</div>
+    <nav>
+      <a href="#run" aria-current="true">Run</a>
+      <a href="#timeline">Timeline</a>
+      <a href="#inspect">Step and state</a>
+    </nav>
+    <div class="rail-window">
+      <span>RECORDED RUNS</span>
+      <strong id="rail-count">Sample runs</strong>
+      Real agent code, state saved to Redis after every step
+    </div>
+    <div class="rail-credit">PORTFOLIO PROJECT<br>LangGraph and Claude<br>Zak Rademacher</div>
+  </aside>
 
   <main>
-    <section class="run" aria-labelledby="run-title">
-      <div class="run-pick">
-        <label for="run-select">Run</label>
-        <select id="run-select"></select>
-        <label class="file-button">
-          <input type="file" id="file-input" accept=".jsonl,.json,.txt">
-          Open a log file
-        </label>
+    <header class="masthead">
+      <a href="https://github.com/ZakJRademacher/agent-orchestrator" class="identity">AGENTS / RUN VIEWER</a>
+      <div class="period"><i></i>PLAN, ACT, REFLECT <span>/</span> RECORDED RUNS</div>
+    </header>
+
+    <section class="overview" id="run" aria-labelledby="page-title">
+      <div class="headline">
+        <div class="eyebrow"><span class="section-number">01</span>THE RUN</div>
+        <h1 id="page-title">Every step recorded. <span>Every run replayable.</span></h1>
+        <p class="standfirst">An agent that plans with Claude, runs typed tools and stops for a person before anything risky. Pick a run and step through it like a debugger.</p>
+        <div class="run-pick">
+          <label for="run-select">Run</label>
+          <select id="run-select"></select>
+          <label class="file-button">
+            <input type="file" id="file-input" accept=".jsonl,.json,.txt">
+            Open a log file
+          </label>
+        </div>
       </div>
-      <div class="run-about">
+
+      <div class="card run-card">
+        <div class="card-head">
+          <div class="eyebrow">THIS RUN</div>
+          <p id="run-outcome" class="outcome" role="status"></p>
+        </div>
         <h2 id="run-title"></h2>
-        <p id="run-summary"></p>
+        <p id="run-summary" class="run-summary"></p>
         <p id="run-goal" class="goal"></p>
       </div>
-      <p id="run-outcome" class="outcome" role="status"></p>
     </section>
 
-    <section class="track-section" aria-label="Timeline">
-      <div class="track-scroll" id="track-scroll" tabindex="0"
-           aria-label="Run timeline. Use the left and right arrow keys to move between steps.">
-        <svg id="track" role="group" aria-label="Steps of the run"></svg>
-      </div>
-      <div class="track-controls">
-        <button type="button" id="prev">Previous step</button>
-        <button type="button" id="next">Next step</button>
-        <button type="button" id="failure">Go to first failure</button>
+    <section class="card track-card" id="timeline" aria-labelledby="timeline-title">
+      <div class="card-head">
+        <div>
+          <div class="eyebrow"><span class="section-number">02</span>TIMELINE</div>
+          <h2 id="timeline-title">Plan, act, reflect</h2>
+        </div>
         <ul class="legend" aria-label="Key">
           <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><circle r="5" class="m-ok"/></svg>Tool worked</li>
           <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><circle r="5" class="m-failed"/></svg>Tool failed</li>
@@ -49,22 +75,38 @@
           <li><svg viewBox="-8 -8 16 16" aria-hidden="true"><rect x="-4.5" y="-4.5" width="9" height="9" transform="rotate(45)" class="m-error"/></svg>Crashed</li>
         </ul>
       </div>
+      <div class="track-scroll" id="track-scroll" tabindex="0"
+           aria-label="Run timeline. Use the left and right arrow keys to move between steps.">
+        <svg id="track" role="group" aria-label="Steps of the run"></svg>
+      </div>
+      <div class="track-controls">
+        <button type="button" id="prev">Previous step</button>
+        <button type="button" id="next">Next step</button>
+        <button type="button" id="failure">Go to first failure</button>
+        <span class="hint">Arrow keys step through the run.</span>
+      </div>
     </section>
 
-    <div class="inspect">
-      <section class="step" aria-labelledby="step-title" aria-live="polite">
+    <div class="inspect" id="inspect">
+      <section class="card step" aria-labelledby="step-title" aria-live="polite">
+        <div class="eyebrow"><span class="section-number">03</span>WHAT HAPPENED</div>
         <h2 id="step-title"></h2>
         <div id="step-body"></div>
       </section>
-      <section class="state" aria-labelledby="state-title">
+      <section class="card state" aria-labelledby="state-title">
+        <div class="eyebrow"><span class="section-number">04</span>MEMORY</div>
         <h2 id="state-title">State after this step</h2>
         <dl id="state-body"></dl>
       </section>
     </div>
-  </main>
 
-  <footer>
-    <p>The sample runs were recorded by running the agent's real code with scripted planners (<code>tools/record_samples.py</code>). A log file you open is read in your browser and never uploaded.</p>
-  </footer>
+    <footer>
+      <span><a href="https://github.com/ZakJRademacher/agent-orchestrator">Code on GitHub</a></span>
+      <span><a href="https://github.com/ZakJRademacher/agent-orchestrator/blob/main/docs/decisions.md">Design decisions</a></span>
+      <span><a href="https://github.com/ZakJRademacher/agent-orchestrator/blob/main/evals/README.md">Evals</a></span>
+      <span>Independent portfolio project</span>
+      <p>The sample runs were recorded by running the agent's real code (<code>tools/record_samples.py</code>): one with Claude planning and reflecting, the rest with scripted planners so each failure can be shown on purpose. Machine paths are replaced with placeholders. A log file you open is read in your browser and never uploaded.</p>
+    </footer>
+  </main>
 </body>
 </html>

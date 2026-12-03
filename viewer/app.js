@@ -292,6 +292,26 @@ async function loadSamples() {
     group.append(el("option", { value: `sample:${s.name}` }, s.title));
   }
   $("run-select").append(group);
+  $("rail-count").textContent = `${index.length} sample runs`;
+}
+
+// The rail marks the section you're looking at, as in the portfolio's report pages.
+function trackSections() {
+  const links = [...document.querySelectorAll(".rail nav a")];
+  const mark = (id) => links.forEach((a) => {
+    if (a.getAttribute("href") === `#${id}`) a.setAttribute("aria-current", "true");
+    else a.removeAttribute("aria-current");
+  });
+  const seen = new Map();
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) seen.set(entry.target.id, entry.intersectionRatio);
+    const [best] = [...seen].sort((a, b) => b[1] - a[1]);
+    if (best && best[1] > 0) mark(best[0]);
+  }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+  for (const a of links) {
+    const section = document.querySelector(a.getAttribute("href"));
+    if (section) observer.observe(section);
+  }
 }
 
 async function openFile(file) {
@@ -332,6 +352,7 @@ async function start() {
   $("next").addEventListener("click", () => select(current.index + 1));
   $("failure").addEventListener("click", () => select(firstFailure(current.events)));
   document.addEventListener("keydown", onKey);
+  trackSections();
 
   try {
     await loadSamples();
