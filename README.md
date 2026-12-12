@@ -34,18 +34,18 @@ Why each part is built the way it is: [docs/decisions.md](docs/decisions.md).
 The sample runs come from the real agent code (`tools/record_samples.py`): one with Claude planning and reflecting, recorded once with `--claude` and kept as it is after that, and five with scripted planners, so each kind of failure can be shown on purpose. Machine paths are replaced by placeholders. The page's state rebuilding is tested against the Python replay code on every sample. It shares its look with my data reports: the same palette, side rail and section numbering.
 
 ```
-.venv\Scripts\python -m http.server 8765 --directory viewer
+.venv/bin/python -m http.server 8765 --directory viewer
 node --test "viewer/tests/*.test.mjs"
 ```
 
 ## Run it
 
-Needs Python 3.12+.
+Needs Python 3.12+. The commands are written for macOS and Linux; on Windows, use `.venv\Scripts\python` in place of `.venv/bin/python`.
 
 ```
 python -m venv .venv
-.venv\Scripts\python -m pip install -e .[dev]
-.venv\Scripts\python -m orchestrator.demo
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m orchestrator.demo
 ```
 
 The demo is a scripted agent that tidies a temporary folder. It lists and reads files, then asks before deleting one:
@@ -68,16 +68,16 @@ It uses an in-memory Redis stand-in ([fakeredis](https://github.com/cunla/fakere
 To let Claude plan and reflect instead of the script (needs `ANTHROPIC_API_KEY`, costs a few cents):
 
 ```
-.venv\Scripts\python -m pip install -e .[dev,claude]
-.venv\Scripts\python -m orchestrator.demo --claude --goal "delete the log files in the workspace"
+.venv/bin/python -m pip install -e ".[dev,claude]"
+.venv/bin/python -m orchestrator.demo --claude --goal "delete the log files in the workspace"
 ```
 
-To read a saved log: `python -m orchestrator.replay path\to\steps.jsonl --run <thread id>`.
+To read a saved log: `python -m orchestrator.replay path/to/steps.jsonl --run <thread id>`.
 
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest
+.venv/bin/python -m pytest
 ```
 
 The tests use fake planners and a fake Anthropic client, so they call no model and need no server. The Redis checkpointer is tested against LangGraph's own `InMemorySaver`: same graph, both savers, and the state and history must match exactly. One test runs against a real Redis server when `REDIS_URL` is set.
