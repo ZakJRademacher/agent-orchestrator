@@ -9,10 +9,10 @@ permissions:
 
 jobs:
   attribution:
-    uses: ZakJRademacher/portfolio-ci/.github/workflows/attribution.yml@e2365dabafc74c0cd450d1a9a4201f92ec17d518 # v1.0.0 + e2365da
+    uses: ZakJRademacher/portfolio-ci/.github/workflows/attribution.yml@bcf8449a2944d798711442a0c06fed07c90fee8d # v1.0.0 + e2365da
 
   hygiene:
-    uses: ZakJRademacher/portfolio-ci/.github/workflows/hygiene.yml@e2365dabafc74c0cd450d1a9a4201f92ec17d518 # v1.0.0 + e2365da
+    uses: ZakJRademacher/portfolio-ci/.github/workflows/hygiene.yml@bcf8449a2944d798711442a0c06fed07c90fee8d # v1.0.0 + e2365da
     permissions:
       contents: read
       pull-requests: read
@@ -20,7 +20,7 @@ jobs:
       live-url: https://zakjrademacher.github.io/agent-orchestrator/
 
   blocked-names:
-    uses: ZakJRademacher/portfolio-ci/.github/workflows/blocked-names.yml@e2365dabafc74c0cd450d1a9a4201f92ec17d518 # v1.0.0 + e2365da
+    uses: ZakJRademacher/portfolio-ci/.github/workflows/blocked-names.yml@bcf8449a2944d798711442a0c06fed07c90fee8d # v1.0.0 + e2365da
     secrets:
       blocked-names: ${{ secrets.PORTFOLIO_BLOCKED }}
       blocked-stems: ${{ secrets.PORTFOLIO_BLOCKED_STEMS }}
