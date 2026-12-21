@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   scorecard:
-    uses: ZakJRademacher/portfolio-ci/.github/workflows/scorecard.yml@a1e03ed278bbc31020e8c9399adbc8e24c0d81ed # v1.0.0 + e2365da
+    uses: ZakJRademacher/portfolio-ci/.github/workflows/scorecard.yml@64b1556bf915b008923792ed8b239d922d6d8511 # v1.0.0 + e2365da
     permissions:
       contents: read
       actions: read
